@@ -122,3 +122,41 @@ def test_validate_public_source_url_allows_public_host(monkeypatch):
     parsed = _validate_public_source_url("https://ratings.example.com/export.csv")
 
     assert parsed.hostname == "ratings.example.com"
+
+
+def test_split_index_loads_current_players(tmp_path):
+    from fargo_refresh import _load_player_names
+    index = tmp_path / "players-index.json"
+    index.write_text(json.dumps({"players": [{"name": "Eddie Robinson"}], "files": {}}))
+    assert _load_player_names(index) == ["Eddie Robinson"]
+
+
+def test_empty_cache_is_rejected(tmp_path):
+    import pytest
+    from fargo_refresh import _load_player_names
+    cache = tmp_path / "cache.json"
+    cache.write_text(json.dumps({"stats": {}, "data_files": {}}))
+    with pytest.raises(ValueError, match="Player index"):
+        _load_player_names(cache)
+
+
+def test_zero_matches_preserve_existing_file(tmp_path):
+    overrides = tmp_path / "overrides.json"
+    original = '{"players":{"Eddie Robinson":{"fargo":612}}}'
+    overrides.write_text(original)
+    report = refresh_fargo_overrides("name,fargo\\nUnknown,500\\n".replace("\\n", "\n"), "csv",
+                                      ["Eddie Robinson"], overrides_path=overrides)
+    assert report["matched_count"] == 0
+    assert overrides.read_text() == original
+
+
+def test_conflicting_source_rows_and_ids_are_not_applied(tmp_path):
+    overrides = tmp_path / "overrides.json"
+    original = '{"players":{"Eddie Robinson":{"fargo":612,"fargo_id":"known-id"}}}'
+    overrides.write_text(original)
+    for source in ("name,fargo,fargo_id\nEddie Robinson,650,new-id\n",
+                   "name,fargo,fargo_id\nEddie Robinson,650,known-id\nEddie Robinson,630,known-id\n"):
+        report = refresh_fargo_overrides(source, "csv", ["Eddie Robinson"], overrides_path=overrides)
+        assert report["matched_count"] == 0
+        assert report["ambiguous_count"] == 1
+        assert overrides.read_text() == original
