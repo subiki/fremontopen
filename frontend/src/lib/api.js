@@ -58,7 +58,10 @@ const loadDataFile = (path) => {
           if (!response.ok) throw new Error(`Static data file is missing: ${path}`);
           return response.json();
         })
-      )
+      ).catch((error) => {
+        filePromises.delete(path);
+        throw error;
+      })
     );
   }
   return filePromises.get(path);
@@ -495,5 +498,6 @@ export const fetchSyncStatus = () => api.get("/sync/status").then((r) => r.data)
 
 export const fetchPlayerMatchPage = async (name, page = 0) => {
   const response = await api.get(`/players/${encodeURIComponent(name)}/matches`, { params: STATIC_DATA ? { page } : {} });
-  return STATIC_DATA ? response.data : readMatchPages(response.data, loadDataFile, page);
+  if (STATIC_DATA) return response.data;
+  return { ...(await readMatchPages(response.data, loadDataFile, page)), allMatches: response.data };
 };
