@@ -26,7 +26,7 @@ from player_overrides import DEFAULT_OVERRIDES, normalize_player_override
 
 ROOT_DIR = Path(__file__).parent
 PROJECT_ROOT = ROOT_DIR.parent
-DEFAULT_CACHE = PROJECT_ROOT / "frontend" / "public" / "data" / "cache.json"
+DEFAULT_CACHE = PROJECT_ROOT / "frontend" / "public" / "data" / "players-index.json"
 DEFAULT_REPORT = ROOT_DIR / "fargo_refresh_report.json"
 USER_AGENT = "CueStats-FargoRefresh/1.0 (+https://github.com/subiki/fremontopen)"
 
@@ -86,7 +86,13 @@ def _rating(value: Any) -> int | None:
 
 def _load_player_names(path: Path) -> List[str]:
     data = json.loads(path.read_text(encoding="utf-8"))
-    return [p["name"] for p in data.get("players", []) if p.get("name")]
+    rows = data.get("players") if isinstance(data, dict) else data
+    if not isinstance(rows, list) or not rows:
+        raise ValueError("Player index is empty or invalid; use players-index.json")
+    names = [p["name"] for p in rows if isinstance(p, dict) and p.get("name")]
+    if not names:
+        raise ValueError("Player index has no named players")
+    return names
 
 
 def _validate_public_source_url(url: str) -> urllib.parse.ParseResult:
@@ -248,22 +254,41 @@ def refresh_fargo_overrides(
     now = datetime.now(timezone.utc).isoformat()
     current = _load_overrides(overrides_path)
     players = current.setdefault("players", {})
-    by_key = {player_name_key(name): name for name in player_names}
+    by_key = {}
+    ambiguous_keys = set()
+    for name in player_names:
+        key = player_name_key(name)
+        if key in by_key and by_key[key] != name:
+            ambiguous_keys.add(key)
+        by_key[key] = name
+    for key in ambiguous_keys:
+        by_key.pop(key, None)
+    candidates = {}
+    for raw in rows:
+        override = _source_row_to_override(raw, now, source_label)
+        if override:
+            candidates.setdefault(player_name_key(override["name"]), []).append(override)
+    ambiguous = []
     seen_source_keys = set()
     matched = []
     unmatched = []
 
-    for raw in rows:
-        override = _source_row_to_override(raw, now, source_label)
-        if not override:
+    for source_key, entries in candidates.items():
+        override = entries[0]
+        if source_key in ambiguous_keys or any(entry != override for entry in entries[1:]):
+            ambiguous.append(override["name"])
             continue
-        source_key = player_name_key(override["name"])
         seen_source_keys.add(source_key)
         canonical_name = by_key.get(source_key)
         if not canonical_name:
             unmatched.append(override)
             continue
         existing = players.get(canonical_name, {})
+        old_id = str(existing.get("fargo_id") or "").strip().casefold()
+        new_id = str(override.get("fargo_id") or "").strip().casefold()
+        if old_id and new_id and old_id != new_id:
+            ambiguous.append(canonical_name)
+            continue
         players[canonical_name] = {**existing, **{k: v for k, v in override.items() if k != "name"}}
         matched.append({"player": canonical_name, "fargo": override.get("fargo"), "fargo_id": override.get("fargo_id")})
 
@@ -279,6 +304,8 @@ def refresh_fargo_overrides(
         "source_label": source_label,
         "rows_parsed": len(rows),
         "matched_count": len(matched),
+        "ambiguous": ambiguous,
+        "ambiguous_count": len(ambiguous),
         "unmatched_count": len(unmatched),
         "matched": matched,
         "unmatched": unmatched,
@@ -287,7 +314,7 @@ def refresh_fargo_overrides(
         "dry_run": dry_run,
     }
 
-    if not dry_run:
+    if not dry_run and matched:
         _write_json(overrides_path, current)
     return report
 
@@ -322,6 +349,9 @@ def main() -> int:
             f"Fargo refresh: {report['matched_count']} matched, "
             f"{report['unmatched_count']} unmatched, report={args.report}"
         )
+        if not report["matched_count"]:
+            print("Fargo refresh failed: zero matched players; existing ratings preserved", file=sys.stderr)
+            return 1
         return 0
     except Exception as exc:
         print(f"Fargo refresh failed: {exc}", file=sys.stderr)
