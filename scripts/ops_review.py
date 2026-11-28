@@ -15,7 +15,7 @@ import urllib.error
 import urllib.request
 from collections import Counter, defaultdict
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -84,6 +84,39 @@ class Finding:
     metadata: dict[str, Any] | None = None
 
 
+PRODUCTION_CACHE = "https://www.fremontopen.com/data/cache.json"
+MAX_SYNC_AGE = timedelta(days=9)
+
+
+def _summarize_production_freshness() -> list[Finding]:
+    title = "Production tournament data stale or unavailable"
+    try:
+        now = _utc_now()
+        request = urllib.request.Request(
+            f"{PRODUCTION_CACHE}?ops_check={int(now.timestamp())}",
+            headers={"User-Agent": "fremontopen-ops-review", "Cache-Control": "no-cache"},
+        )
+        with urllib.request.urlopen(request, timeout=30) as response:
+            payload = json.load(response)
+        metadata = payload["stats"]["cache_metadata"]
+        synced = _iso_to_dt(metadata["last_synced_at"])
+        if not synced or synced.tzinfo is None or synced > now + timedelta(minutes=5):
+            raise ValueError("Invalid last_synced_at")
+        if metadata.get("sync_status") != "ok":
+            raise ValueError("Last sync did not report success")
+        age = now - synced
+        if age <= MAX_SYNC_AGE:
+            return [Finding("production", title, "P1", False,
+                            f"Live data last synced {synced.isoformat()} ({age.days} days ago).",
+                            "No action needed.", PRODUCTION_CACHE)]
+        detail = f"Live tournament data was last synced {synced.isoformat()} ({age.days} days ago)."
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        detail = f"Could not verify production tournament freshness: {type(exc).__name__}."
+    return [Finding("production", title, "P1", True, detail,
+                    "Inspect the scheduled refresh, rerun it and verify the public cache timestamp.",
+                    PRODUCTION_CACHE)]
+
+
 def _priority_rank(value: str) -> int:
     order = {"P0": 0, "P1": 1, "P2": 2, "P3": 3}
     return order.get(value, 9)
@@ -93,6 +126,7 @@ def _workflow_base_priority(name: str) -> tuple[str, bool]:
     mapping = {
         "Deploy static demo to DreamHost shared hosting": ("P0", True),
         "Scheduled static data refresh": ("P1", True),
+        "Operations Review and Issue Sync": ("P1", True),
         "Weekly Backlog Sync": ("P2", True),
         "Codacy Security Scan": ("P2", True),
         "CodeQL": ("P2", True),
@@ -232,7 +266,13 @@ def _summarize_failed_workflows(repo: str, token: str | None = None) -> list[Fin
             )
         ]
     runs = payload.get("workflow_runs") or []
-    failures = [run for run in runs if run.get("conclusion") == "failure"]
+    latest_success = {}
+    for run in runs:
+        if run.get("conclusion") == "success":
+            name = str(run.get("name") or "Unknown")
+            latest_success[name] = max(latest_success.get(name, ""), run.get("created_at") or "")
+    failures = [run for run in runs if run.get("conclusion") == "failure"
+                and (run.get("created_at") or "") >= latest_success.get(str(run.get("name") or "Unknown"), "")]
     grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for run in failures:
         grouped[str(run.get("name") or "Unknown")].append(run)
@@ -519,6 +559,10 @@ def _sync_issues(repo: str, findings: list[Finding], token: str | None = None) -
             except Exception as exc:
                 print(f"Failed to create issue for '{issue_title}': {exc}")
 
+    if any(_is_visibility_blocker(finding) for finding in findings):
+        print("Skipping automatic issue closure while API visibility is incomplete")
+        return
+
     for title, issue in open_ops_issues_by_title.items():
         if title not in active_titles:
             issue_number = issue.get("number")
@@ -544,6 +588,7 @@ def main() -> int:
     parser.add_argument("--repo", default=REPO, help="Repository in owner/name form.")
     parser.add_argument("--out-dir", default=str(DEFAULT_OUT_DIR), help="Directory for markdown/json reports.")
     parser.add_argument("--sync-issues", action="store_true", help="Sync active findings to GitHub Issues.")
+    parser.add_argument("--check-production", action="store_true", help="Check live tournament data freshness.")
     args = parser.parse_args()
 
     token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
@@ -553,6 +598,9 @@ def main() -> int:
     findings = []
     findings.extend(_summarize_failed_workflows(args.repo, token=token))
     findings.extend(_summarize_code_scanning(args.repo, token=token))
+
+    if args.check_production:
+        findings.extend(_summarize_production_freshness())
 
     if args.sync_issues:
         _sync_issues(args.repo, findings, token=token)

@@ -3,7 +3,13 @@ name: Operations Review and Issue Sync
 on:
   schedule:
     - cron: "0 8 * * *" # Every day at 08:00 UTC
-  workflow_dispatch:     # Allow manual trigger from the Actions tab
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/ops-review.yml'
+      - 'scripts/ops_review.py'
+      - 'backend/tests/test_ops_review.py'
 
 concurrency:
   group: ops-review-sync
@@ -14,7 +20,7 @@ jobs:
     name: Operations Review
     runs-on: ubuntu-latest
     permissions:
-      contents: write       # required to commit report updates back to the repository
+      contents: read
       actions: read        # required to query workflow runs and job details
       checks: read         # required to read check-run annotations
       security-events: read # required to query code scanning alerts
@@ -34,19 +40,27 @@ jobs:
       - name: Install backend deps
         run: python -m pip install -r backend/requirements.txt
 
+      - name: Test operations review
+        run: python -m pytest backend/tests/test_ops_review.py -q
+
       - name: Run operations review & sync issues
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python scripts/ops_review.py --sync-issues
+        run: python scripts/ops_review.py --sync-issues --check-production
 
-      - name: Commit ops review report updates
+      - name: Publish operations summary
+        if: always()
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add .run-logs/ops-review/
-          if git diff --cached --quiet; then
-            echo "No report changes to commit"
-          else
-            git commit -m "[Ops][Agent-GitHub-Actions] Update operations review reports"
-            git push
+          if [ -f .run-logs/ops-review/latest.md ]; then
+            cat .run-logs/ops-review/latest.md >> "$GITHUB_STEP_SUMMARY"
           fi
+
+      - name: Retain operations review reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ops-review-${{ github.run_id }}
+          path: .run-logs/ops-review/
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 30

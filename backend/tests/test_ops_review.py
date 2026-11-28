@@ -409,3 +409,47 @@ def test_fallback_findings_skip_superseded_node20_item(monkeypatch):
 
     assert generated_at == "2026-05-20T23:59:33.159885+00:00"
     assert fallback_findings == []
+
+
+def test_latest_success_supersedes_older_failure(monkeypatch):
+    runs = [
+        {"name": "Scheduled static data refresh", "conclusion": "success", "created_at": "2026-11-28T00:00:00Z"},
+        {"name": "Scheduled static data refresh", "conclusion": "failure", "created_at": "2026-11-24T00:00:00Z"},
+    ]
+    monkeypatch.setattr(ops_review, "_github_json", lambda url, token=None: {"workflow_runs": runs})
+    assert ops_review._summarize_failed_workflows("subiki/fremontopen") == []
+
+
+def test_production_freshness(monkeypatch):
+    import io
+    from datetime import datetime, timezone, timedelta
+    now = datetime(2026, 11, 28, tzinfo=timezone.utc)
+    monkeypatch.setattr(ops_review, "_utc_now", lambda: now)
+    for days, needed in [(1, False), (9, False), (10, True), (24, True)]:
+        payload = {"stats": {"cache_metadata": {
+            "last_synced_at": (now - timedelta(days=days)).isoformat(),
+            "sync_status": "ok",
+        }}}
+        monkeypatch.setattr(ops_review.urllib.request, "urlopen",
+                            lambda request, timeout: io.BytesIO(json.dumps(payload).encode()))
+        assert ops_review._summarize_production_freshness()[0].needed is needed
+
+
+def test_production_unavailable_or_invalid_is_actionable(monkeypatch):
+    import io
+    for payload in [b"not json", b"{}", b'{"stats":{"cache_metadata":{"last_synced_at":null}}}']:
+        monkeypatch.setattr(ops_review.urllib.request, "urlopen",
+                            lambda request, timeout: io.BytesIO(payload))
+        assert ops_review._summarize_production_freshness()[0].needed is True
+
+
+def test_visibility_blocker_does_not_close_existing_issue(monkeypatch):
+    monkeypatch.setattr(ops_review, "_github_json", lambda url, token=None: [
+        {"number": 1, "title": "[Ops] Scheduled static data refresh"},
+        {"number": 2, "title": "[Ops] GitHub workflow review unavailable"},
+    ])
+    calls = []
+    monkeypatch.setattr(ops_review, "_github_request", lambda *args, **kwargs: calls.append(kwargs))
+    finding = ops_review.Finding("workflow", "GitHub workflow review unavailable", "P2", True, "blocked", "retry")
+    ops_review._sync_issues("subiki/fremontopen", [finding], token="test")
+    assert calls == []
