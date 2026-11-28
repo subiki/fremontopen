@@ -1,13 +1,13 @@
 {
   "schema_version": 3,
-  "generated_at": "2026-11-03T23:35:29.918940+00:00",
+  "generated_at": "2026-11-28T21:00:51.014951+00:00",
   "definitions": {
     "consecutive_titles": "Consecutive Saturday-Friday tournament weeks with at least one 1st-place finish. A missing tournament week breaks the streak; multiple wins in one week count once.",
     "consecutive_in_the_money": "Consecutive Saturday-Friday tournament weeks with at least one recorded payout or paid placement. A missing tournament week breaks the streak; multiple paid finishes in one week count once."
   },
   "source": {
-    "tournament_files": 270,
-    "players_with_appearances": 585,
+    "tournament_files": 274,
+    "players_with_appearances": 589,
     "manual_title_overrides": 1
   },
   "rankings": {
@@ -310,20 +310,20 @@
         "rank": 9
       },
       {
-        "player": "Dani Casper",
+        "player": "Chris Eiberger",
         "streak": 1,
-        "current": false,
-        "start_date": "2026-10-10T16:32:45.986-04:00",
-        "end_date": "2026-10-10T16:32:45.986-04:00",
+        "current": true,
+        "start_date": "2026-11-21T16:33:39.624-05:00",
+        "end_date": "2026-11-21T16:33:39.624-05:00",
         "events": [
           {
-            "tournament_id": 18605915,
-            "tournament_name": "4Bs 9 ball 10/10/26",
-            "date": "2026-10-10T16:32:45.986-04:00",
+            "tournament_id": 18747879,
+            "tournament_name": "4Bs 9 ball 11/21/26",
+            "date": "2026-11-21T16:33:39.624-05:00",
             "game": "9-ball",
-            "url": "https://fremontopen.challonge.com/65678say",
+            "url": "https://fremontopen.challonge.com/4bs9ball112126",
             "place": 1,
-            "amount": 90
+            "amount": 110
           }
         ],
         "rank": 10
