@@ -7,7 +7,7 @@ import { WinsOverTimeChart } from "../components/charts/WinsOverTimeChart";
 import { EloRatingChart } from "../components/charts/EloRatingChart";
 import { PlayerFormChart } from "../components/charts/PlayerFormChart";
 import { FargoEditor } from "../components/FargoEditor";
-import { fetchPlayer, fetchPlayerHistory, fetchLeaderboard, api } from "../lib/api";
+import { fetchPlayer, fetchPlayerHistory, fetchPlayerMatchPage, fetchLeaderboard, api } from "../lib/api";
 import { isFollowing, toggleFollow, onFollowingChange } from "../lib/follow";
 import { rankingPath } from "./StatRankings";
 import { toast } from "sonner";
@@ -39,6 +39,10 @@ export default function PlayerDetail() {
   const [extras, setExtras] = useState(null);
   const [matches, setMatches] = useState([]);
   const [matchesLoading, setMatchesLoading] = useState(true);
+  const [matchPage, setMatchPage] = useState(0);
+  const [matchPagination, setMatchPagination] = useState({ totalPages: 0, total: 0 });
+  const [matchError, setMatchError] = useState(false);
+  const [matchRetry, setMatchRetry] = useState(0);
   const [history, setHistory] = useState(null);
   const [historyLoading, setHistoryLoading] = useState(true);
   const [compareName, setCompareName] = useState("");
@@ -46,6 +50,7 @@ export default function PlayerDetail() {
   useEffect(() => {
     setFollowing(isFollowing(decoded));
     setCompareName("");
+    setMatchPage(0);
     return onFollowingChange(() => setFollowing(isFollowing(decoded)));
   }, [decoded]);
 
@@ -107,12 +112,16 @@ export default function PlayerDetail() {
     let cancelled = false;
     setMatches([]);
     setMatchesLoading(true);
-    api.get(`/players/${encodeURIComponent(decoded)}/matches`)
-      .then((r) => {
-        if (!cancelled) setMatches(r.data || []);
+    setMatchError(false);
+    fetchPlayerMatchPage(decoded, matchPage)
+      .then((result) => {
+        if (!cancelled) {
+          setMatches(result.matches);
+          setMatchPagination({ totalPages: result.totalPages, total: result.total });
+        }
       })
       .catch(() => {
-        if (!cancelled) setMatches([]);
+        if (!cancelled) setMatchError(true);
       })
       .finally(() => {
         if (!cancelled) setMatchesLoading(false);
@@ -120,7 +129,7 @@ export default function PlayerDetail() {
     return () => {
       cancelled = true;
     };
-  }, [decoded]);
+  }, [decoded, matchPage, matchRetry]);
 
   useEffect(() => {
     (async () => {
@@ -154,8 +163,8 @@ export default function PlayerDetail() {
   const winsOverTime = history?.wins_over_time || [];
   const eloHistory = history?.elo_history || [];
   const coreResults = useMemo(
-    () => summarizeCoreResults(extras?.results, matches, canonicalName),
-    [extras?.results, matches, canonicalName]
+    () => summarizeCoreResults(extras?.results || (p?.races_played != null ? p : null), [], canonicalName),
+    [extras?.results, p, canonicalName]
   );
   const rankSummary = useMemo(() => summarizePlayerRanks(leaderboard, canonicalName), [leaderboard, canonicalName]);
   const compareTarget = useMemo(() => {
@@ -622,11 +631,13 @@ export default function PlayerDetail() {
               </h2>
               {matchesLoading ? (
                 <div className="text-[#6B7280] text-sm">Loading matches...</div>
+              ) : matchError ? (
+                <div role="alert" className="text-sm text-[#F3F4F6]">Could not load match history. <button type="button" className="underline" onClick={() => setMatchRetry((n) => n + 1)}>Retry</button></div>
               ) : matches.length === 0 ? (
                 <div className="text-[#6B7280] text-sm">No matches.</div>
               ) : (
                 <ul className="space-y-3">
-                  {matches.slice(0, 50).map((m) => {
+                  {matches.map((m) => {
                     const won = m.winner_name === p.name;
                     const opponent = won ? m.loser_name : m.winner_name;
                     return (
@@ -668,6 +679,13 @@ export default function PlayerDetail() {
                     );
                   })}
                 </ul>
+              )}
+              {!matchError && matchPagination.totalPages > 1 && (
+                <div className="mt-5 flex flex-wrap items-center justify-between gap-3 text-sm text-[#9CA3AF]">
+                  <button type="button" disabled={matchesLoading || matchPage === 0} onClick={() => setMatchPage((n) => Math.max(0, n - 1))} className="border border-[#273041] rounded px-3 py-2 disabled:opacity-40">Previous</button>
+                  <span aria-live="polite">Page {matchPage + 1} of {matchPagination.totalPages} · {matchPagination.total} matches</span>
+                  <button type="button" disabled={matchesLoading || matchPage + 1 >= matchPagination.totalPages} onClick={() => setMatchPage((n) => n + 1)} className="border border-[#273041] rounded px-3 py-2 disabled:opacity-40">Next</button>
+                </div>
               )}
             </section>
           </>
