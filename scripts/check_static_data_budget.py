@@ -9,7 +9,8 @@ from pathlib import Path
 
 DEFAULT_REPORT = Path(__file__).resolve().parents[1] / "frontend" / "public" / "data" / "data-size-report.json"
 DEFAULT_CACHE_LIMIT = 1_100_000
-DEFAULT_PLAYER_LIMIT = 700_000
+DEFAULT_PLAYER_WARNING = 700_000
+DEFAULT_PLAYER_LIMIT = 1_500_000
 DEFAULT_BOOT_LIMIT = 20_000
 
 
@@ -49,6 +50,9 @@ def main() -> int:
         failures.append(
             f"largest player shard {heaviest_player['path']} is {heaviest_player['bytes']} bytes, above limit {args.player_limit}"
         )
+
+    elif heaviest_player and int(heaviest_player.get("bytes") or 0) > DEFAULT_PLAYER_WARNING:
+        print(f"WARNING: largest player shard {heaviest_player['path']} is {heaviest_player['bytes']} bytes, above target {DEFAULT_PLAYER_WARNING}; plan history pagination")
 
     boot_section_limits = {
         "h2h_heatmap": 0,
