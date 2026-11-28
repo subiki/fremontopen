@@ -12,6 +12,9 @@ on:
       - 'backend/fargo_refresh.py'
       - 'backend/tests/test_fargo_refresh.py'
       - 'docs/FARGO_REFRESH_PLAN.md'
+      - '.github/workflows/ops-review.yml'
+      - 'scripts/ops_review.py'
+      - 'backend/tests/test_ops_review.py'
   workflow_dispatch: {}
 
 concurrency:
