@@ -2653,7 +2653,7 @@ async def write_cache(out: Path = DEFAULT_OUT) -> None:
     print(
         f"Wrote static cache: {out} "
         f"({len(player_files)} players, {len(tournament_files)} tournaments, "
-        f"{len(player_files)} player bundle entries, {len(list(players_dir.rglob("*.json")))} player JSON files, "
+        f"{len(player_files)} player bundle entries, {len(list(players_dir.rglob('*.json')))} player JSON files, "
         f"{len(tournament_files)} tournament files)"
     )
 
