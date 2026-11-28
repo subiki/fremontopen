@@ -1,8 +1,8 @@
 # Static Refresh Summary
 
-- Generated: `2026-11-28T21:09:46.985579+00:00`
-- Total JSON files: `2637`
-- Total JSON bytes: `38091513`
+- Generated: `2026-11-28T21:17:24.991052+00:00`
+- Total JSON files: `3476`
+- Total JSON bytes: `38174661`
 - cache.json bytes: `17251`
 
 ## Heaviest Stats Sections
@@ -19,15 +19,15 @@
 ## Largest Files
 
 - `data/players-index.json`: `726514` bytes
-- `data/players/a5ac7684edbf/matches.json`: `707687` bytes
-- `data/players/1a328327820c/matches.json`: `627747` bytes
-- `data/players/e404c90b8e54/matches.json`: `517471` bytes
 - `data/players/a5ac7684edbf/history.json`: `509935` bytes
-- `data/players/40a69d58d4f1/matches.json`: `475222` bytes
 - `data/players/1a328327820c/history.json`: `450019` bytes
-- `data/players/808e227531e4/matches.json`: `447419` bytes
-- `data/players/c58d1e4e3e26/matches.json`: `375568` bytes
 - `data/players/e404c90b8e54/history.json`: `370960` bytes
+- `data/players/40a69d58d4f1/history.json`: `344668` bytes
+- `data/players/808e227531e4/history.json`: `315870` bytes
+- `data/tournaments-index.json`: `296838` bytes
+- `data/players/c58d1e4e3e26/history.json`: `273168` bytes
+- `data/players/b4cba51a2fec/history.json`: `262220` bytes
+- `data/players/0f6e853d1019/history.json`: `209803` bytes
 
 ## Generated Analytics Files
 
@@ -42,23 +42,21 @@
 - `data/rivalry-index.json`: `4383` bytes
 - `data/tournament-duration-groups.json`: `3680` bytes
 - `data/single-tournament-overperformers.json`: `3302` bytes
-- `data/data-size-report.json`: `2434` bytes
-- `data/refresh-change-report.json`: `1536` bytes
+- `data/data-size-report.json`: `2435` bytes
+- `data/refresh-change-report.json`: `572` bytes
 - `data/version.json`: `82` bytes
 
 ## Since Previous Refresh
 
-- Previous generated: `2026-11-28T21:00:50.119538+00:00`
-- JSON file delta: `+0`
-- Total JSON bytes delta: `+1222`
+- Previous generated: `2026-11-28T21:09:46.985579+00:00`
+- JSON file delta: `+839`
+- Total JSON bytes delta: `+83148`
 - cache.json bytes delta: `+0`
 
 ### Top-Level File Deltas
 
-- `data/refresh-change-report.json`: `+1205` bytes (`331` -> `1536`)
-- `data/streak-leaders.json`: `+9` bytes (`28704` -> `28713`)
-- `data/tournaments-index.json`: `+3` bytes (`296835` -> `296838`)
-- `data/data-size-report.json`: `-1` bytes (`2435` -> `2434`)
+- `data/refresh-change-report.json`: `-964` bytes (`1536` -> `572`)
+- `data/data-size-report.json`: `+1` bytes (`2434` -> `2435`)
 
 ### Stats Section Deltas
 
