@@ -5,6 +5,12 @@ on:
     - cron: "30 18 * * 2"
     - cron: "30 19 1 * *"
   workflow_dispatch: {}
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/data-refresh.yml'
+      - 'scripts/check_static_data_budget.py'
+      - 'tests/test_static_data_budget.py'
 
 concurrency:
   group: static-data-refresh
@@ -67,6 +73,9 @@ jobs:
       - name: Install backend deps
         run: python -m pip install -r backend/requirements.txt
 
+      - name: Test static data budget
+        run: python -m unittest discover -s tests -p test_static_data_budget.py -v
+
       - name: Sync and export static cache
         working-directory: backend
         env:
@@ -106,6 +115,7 @@ jobs:
             --delay "$delay"
           python export_static.py
           python ../scripts/build_tournament_streaks.py
+          python ../scripts/check_static_data_budget.py
           echo "- Fargo refresh: completed from authorized source" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Append refresh summary
@@ -262,4 +272,8 @@ jobs:
             -o /tmp/fremontopen-refresh-smoke.html
 
           grep -qi "<!doctype html" /tmp/fremontopen-refresh-smoke.html
-          echo "- Smoke test: passed" >> "$GITHUB_STEP_SUMMARY"
+          curl -fsSL --retry 5 --retry-delay 5 -H "Cache-Control: no-cache" \
+            "https://${DEPLOY_SITE_HOST}/data/version.json?refresh_check=${GITHUB_SHA}" \
+            -o /tmp/fremontopen-refresh-version.json
+          python -c 'import json; from pathlib import Path; expected=json.loads(Path("frontend/build/data/version.json").read_text()); actual=json.loads(Path("/tmp/fremontopen-refresh-version.json").read_text()); assert actual == expected, (actual, expected)'
+          echo "- Smoke test: passed; deployed data version matches build" >> "$GITHUB_STEP_SUMMARY"
