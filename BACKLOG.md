@@ -64,7 +64,7 @@ Legend: `JFL` always first, `P0` ship next, `P1` near-term, `P2` nice-to-have, `
 - [x] Manual player overrides file for Fargo ratings, Fargo IDs, nicknames, and notes
 - [x] Tourney timing min/max baselines by game and player count
 - [x] Rivalry of the week dashboard card from the closest high-volume matchup
-- [x] Monthly Fargo refresh wiring for an authorized source URL
+- Fargo refresh activation and live verification are tracked in existing issue [#68](https://github.com/subiki/fremontopen/issues/68).
 - [x] Case-insensitive player profile URLs
 - [x] 404 and unknown player/tournament fallback polish
 - [x] Rivalry index ranked by matches, closeness, and streak swings
@@ -274,7 +274,6 @@ labels used by the current automation.
 - race versus rack
 - normalize data
 - auto refresh
-- fargo
 
 To trigger the sync manually, go to **Actions -> Weekly Backlog Sync -> Run workflow**
 in the GitHub UI, or run locally after pushing:

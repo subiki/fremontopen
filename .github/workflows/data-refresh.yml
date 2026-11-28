@@ -3,16 +3,12 @@ name: Scheduled static data refresh
 on:
   schedule:
     - cron: "30 18 * * 2"
-    - cron: "30 19 1 * *"
   workflow_dispatch: {}
   push:
     branches: [main]
     paths:
-      - '.github/workflows/data-refresh.yml'
       - 'scripts/check_static_data_budget.py'
       - 'tests/test_static_data_budget.py'
-      - 'backend/fargo_refresh.py'
-      - 'backend/tests/test_fargo_refresh.py'
       - 'backend/export_static.py'
       - 'backend/tests/test_match_pages.py'
       - 'frontend/src/lib/matchPages.js'
@@ -107,44 +103,6 @@ jobs:
           python ../scripts/build_tournament_streaks.py
           python ../scripts/check_static_data_budget.py
 
-      - name: Monthly Fargo refresh
-        if: github.event_name == 'workflow_dispatch' || github.event.schedule == '30 19 1 * *'
-        working-directory: backend
-        env:
-          FARGO_SOURCE_URL: ${{ secrets.FARGO_SOURCE_URL }}
-          FARGO_SOURCE_LABEL: ${{ secrets.FARGO_SOURCE_LABEL }}
-          FARGO_FETCH_DELAY_SECONDS: ${{ secrets.FARGO_FETCH_DELAY_SECONDS }}
-        run: |
-          if [ -z "$FARGO_SOURCE_URL" ]; then
-            echo "::warning title=Fargo source not configured::Set FARGO_SOURCE_URL to enable monthly Fargo refresh"
-            echo "- Fargo refresh: skipped, FARGO_SOURCE_URL is not configured" >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-
-          label="${FARGO_SOURCE_LABEL:-monthly-authorized-source}"
-          delay="${FARGO_FETCH_DELAY_SECONDS:-5}"
-          # Preserve the completed tournament export if the optional ratings source fails.
-          cp player_overrides.json /tmp/fargo-overrides-before.json
-          if ! python fargo_refresh.py \
-            --source-url "$FARGO_SOURCE_URL" \
-            --source-label "$label" \
-            --delay "$delay"; then
-            cp /tmp/fargo-overrides-before.json player_overrides.json
-            echo "::warning title=Fargo refresh failed::Existing ratings retained; tournament refresh continues"
-            echo "- Fargo refresh: FAILED; existing ratings retained" >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          if ! (python export_static.py && python ../scripts/build_tournament_streaks.py && python ../scripts/check_static_data_budget.py); then
-            cp /tmp/fargo-overrides-before.json player_overrides.json
-            python export_static.py
-            python ../scripts/build_tournament_streaks.py
-            python ../scripts/check_static_data_budget.py
-            echo "::warning title=Fargo export rejected::Previous ratings restored"
-            echo "- Fargo refresh: rejected; previous ratings restored" >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          echo "- Fargo refresh: matched players from authorized source" >> "$GITHUB_STEP_SUMMARY"
-
       - name: Report Fargo freshness independently
         run: |
           python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
@@ -194,7 +152,6 @@ jobs:
         run: |
           if git diff --quiet -- \
             backend/cuestats_dev.db \
-            backend/player_overrides.json \
             frontend/public/data/cache.json \
             frontend/public/data/data-size-report.json \
             frontend/public/data/refresh-change-report.json \
@@ -227,7 +184,6 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add \
             backend/cuestats_dev.db \
-            backend/player_overrides.json \
             frontend/public/data/cache.json \
             frontend/public/data/data-size-report.json \
             frontend/public/data/refresh-change-report.json \
@@ -264,7 +220,7 @@ jobs:
           - Continue normal static deploy verification.
 
           Agent: GitHub Actions
-          Intent: Scheduled static data and optional monthly Fargo refresh without a manual code push.
+          Intent: Scheduled static tournament refresh without a manual code push.
           Context: #67 #68 #297
           EOF
           git commit -F /tmp/refresh-commit-message.txt
