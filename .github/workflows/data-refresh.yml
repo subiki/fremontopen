@@ -11,6 +11,8 @@ on:
       - '.github/workflows/data-refresh.yml'
       - 'scripts/check_static_data_budget.py'
       - 'tests/test_static_data_budget.py'
+      - 'backend/fargo_refresh.py'
+      - 'backend/tests/test_fargo_refresh.py'
 
 concurrency:
   group: static-data-refresh
@@ -76,6 +78,9 @@ jobs:
       - name: Test static data budget
         run: python -m unittest discover -s tests -p test_static_data_budget.py -v
 
+      - name: Test Fargo importer
+        run: python -m pytest backend/tests/test_fargo_refresh.py -q
+
       - name: Sync and export static cache
         working-directory: backend
         env:
@@ -109,14 +114,45 @@ jobs:
 
           label="${FARGO_SOURCE_LABEL:-monthly-authorized-source}"
           delay="${FARGO_FETCH_DELAY_SECONDS:-5}"
-          python fargo_refresh.py \
+          # Preserve the completed tournament export if the optional ratings source fails.
+          cp player_overrides.json /tmp/fargo-overrides-before.json
+          if ! python fargo_refresh.py \
             --source-url "$FARGO_SOURCE_URL" \
             --source-label "$label" \
-            --delay "$delay"
-          python export_static.py
-          python ../scripts/build_tournament_streaks.py
-          python ../scripts/check_static_data_budget.py
-          echo "- Fargo refresh: completed from authorized source" >> "$GITHUB_STEP_SUMMARY"
+            --delay "$delay"; then
+            cp /tmp/fargo-overrides-before.json player_overrides.json
+            echo "::warning title=Fargo refresh failed::Existing ratings retained; tournament refresh continues"
+            echo "- Fargo refresh: FAILED; existing ratings retained" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if ! (python export_static.py && python ../scripts/build_tournament_streaks.py && python ../scripts/check_static_data_budget.py); then
+            cp /tmp/fargo-overrides-before.json player_overrides.json
+            python export_static.py
+            python ../scripts/build_tournament_streaks.py
+            python ../scripts/check_static_data_budget.py
+            echo "::warning title=Fargo export rejected::Previous ratings restored"
+            echo "- Fargo refresh: rejected; previous ratings restored" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "- Fargo refresh: matched players from authorized source" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Report Fargo freshness independently
+        run: |
+          python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          from datetime import datetime, timezone, timedelta
+          from pathlib import Path
+          players = json.loads(Path("frontend/public/data/players-index.json").read_text())["players"]
+          rated = [p for p in players if p.get("fargo") is not None]
+          cutoff = datetime.now(timezone.utc) - timedelta(days=35)
+          def fresh(player):
+              try:
+                  return datetime.fromisoformat(player.get("fargo_updated_at", "").replace("Z", "+00:00")) >= cutoff
+              except (ValueError, TypeError):
+                  return False
+          current = sum(fresh(p) for p in rated)
+          print(f"- Fargo freshness: {current}/{len(rated)} rated players checked in the last 35 days; {len(players)-len(rated)} without a rating")
+          PY
 
       - name: Append refresh summary
         run: cat frontend/public/data/refresh-summary.md >> "$GITHUB_STEP_SUMMARY"
