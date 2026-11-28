@@ -15,7 +15,7 @@ Challonge API
   -> DreamHost static web root
 ```
 
-The browser reads only static assets and `data/cache.json`. Features that look
+The browser reads static assets, `data/cache.json`, and lazily loaded player and tournament data shards. Match histories are exported as ordered manifests (`matches.json`) plus pages of at most 50 rows and 256 KB. Player profiles fetch only the selected page; comparisons reconstruct the complete ordered history. The client also accepts legacy array exports. Career aggregates remain independent of pagination. Features that look
 interactive, such as follows, use `localStorage`.
 
 ## Kept Source Areas
@@ -51,12 +51,12 @@ by game type and player count.
 
 ## Deploy
 
-Pushes to `main` trigger `.github/workflows/deploy.yml`. The workflow builds the
+Normal site changes on `main` trigger `.github/workflows/deploy.yml`; refresh-related changes trigger the data-refresh workflow instead. Both workflows share the production deployment concurrency group. The deploy workflow builds the
 frontend with `REACT_APP_STATIC_DATA=true`, then rsyncs `frontend/build/` to the
 configured DreamHost web root.
 
 `.github/workflows/data-refresh.yml` runs on Tuesday, monthly, or by manual
-dispatch. It updates the tracked SQLite/cache data, optionally refreshes Fargo
+dispatch, and when the exporter or match-history client changes. It updates the tracked SQLite/cache data, optionally refreshes Fargo
 ratings from an authorized source URL, verifies the static frontend build,
 commits changed data files, and deploys the refreshed static build in the same
 workflow.
