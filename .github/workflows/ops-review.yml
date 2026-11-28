@@ -57,7 +57,7 @@ jobs:
 
       - name: Retain operations review reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: ops-review-${{ github.run_id }}
           path: .run-logs/ops-review/
