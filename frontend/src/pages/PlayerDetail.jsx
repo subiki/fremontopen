@@ -42,6 +42,7 @@ export default function PlayerDetail() {
   const [matchPage, setMatchPage] = useState(0);
   const [matchPagination, setMatchPagination] = useState({ totalPages: 0, total: 0 });
   const [matchError, setMatchError] = useState(false);
+  const [allMatches, setAllMatches] = useState([]);
   const [matchRetry, setMatchRetry] = useState(0);
   const [history, setHistory] = useState(null);
   const [historyLoading, setHistoryLoading] = useState(true);
@@ -51,6 +52,7 @@ export default function PlayerDetail() {
     setFollowing(isFollowing(decoded));
     setCompareName("");
     setMatchPage(0);
+    setAllMatches([]);
     return onFollowingChange(() => setFollowing(isFollowing(decoded)));
   }, [decoded]);
 
@@ -117,6 +119,7 @@ export default function PlayerDetail() {
       .then((result) => {
         if (!cancelled) {
           setMatches(result.matches);
+          if (result.allMatches) setAllMatches(result.allMatches);
           setMatchPagination({ totalPages: result.totalPages, total: result.total });
         }
       })
@@ -163,8 +166,8 @@ export default function PlayerDetail() {
   const winsOverTime = history?.wins_over_time || [];
   const eloHistory = history?.elo_history || [];
   const coreResults = useMemo(
-    () => summarizeCoreResults(extras?.results || (p?.races_played != null ? p : null), [], canonicalName),
-    [extras?.results, p, canonicalName]
+    () => summarizeCoreResults(extras?.results || (p?.races_played != null ? p : null), allMatches, canonicalName),
+    [extras?.results, p, allMatches, canonicalName]
   );
   const rankSummary = useMemo(() => summarizePlayerRanks(leaderboard, canonicalName), [leaderboard, canonicalName]);
   const compareTarget = useMemo(() => {
