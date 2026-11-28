@@ -47,14 +47,16 @@ failure. The per-UTC-day cap also applies across manual reruns. No checked times
 
 Register/verify the existing Windows GitHub runner on this repo with labels
 `self-hosted, Windows, PREFECT` and `python`, `git` and `pwsh` on PATH. No
-new runner service is needed. The workflow is dormant unless
-`FARGO_REFRESH_ENABLED=true`. Only enable after the source and publication
-gates clear, approve the exact code that will run on the self-hosted machine,
-and set the approved snapshot URL as the `FARGO_SOURCE_URL` secret. The endpoint
+new runner service is needed. Scheduled executions and manual writes are dormant
+unless `FARGO_REFRESH_ENABLED=true`. First clear the source and publication
+gates, review the code for the self-hosted machine, and set the approved snapshot
+URL as the `FARGO_SOURCE_URL` secret. The endpoint
 must be direct HTTPS, with readable `robots.txt`; redirects and HTML are rejected.
 The app has no remote dependency.
 
-Run a manual workflow dry run first, defaulting to read-only. Daily settings:
+Run a manual workflow dry run from reviewed main with the enable flag still
+unset. Manual dispatch defaults to read-only. Activate scheduled writes only
+after the live identity, rating, and runner checks pass. Daily settings:
 `FARGO_DAILY_LIMIT` defaults to 20 (1–100); `FARGO_FETCH_DELAY_SECONDS` defaults
 to 5 seconds (up to 600), or longer when robots applies; `FARGO_SOURCE_LABEL` is a public provenance
 label. Leave `FARGO_ALLOW_VERIFIED_NAMES` off unless the feed is specifically

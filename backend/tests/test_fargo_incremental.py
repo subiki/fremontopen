@@ -138,6 +138,14 @@ class IncrementalTests(unittest.TestCase):
             self.assertEqual(exc.exception.retry_seconds, 172800)
             self.assertEqual(opened.call_count, 1)
 
+    def test_auth_denial_marks_source_as_paused(self):
+        err = urllib.error.HTTPError("https://example.org", 403, "denied", Message(), io.BytesIO())
+        with patch.object(f.urllib.request.OpenerDirector, "open", side_effect=err) as opened:
+            with self.assertRaises(f.SourceError) as exc:
+                f._read_response(f.urllib.request.build_opener(), "https://example.org", 4096, NOW)
+            self.assertTrue(exc.exception.pause)
+            self.assertEqual(opened.call_count, 1)
+
     def test_cross_process_lock_is_fail_closed(self):
         with tempfile.TemporaryDirectory() as root:
             p = Path(root) / "overrides.json"
