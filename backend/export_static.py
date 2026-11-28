@@ -88,6 +88,31 @@ def _json_size_bytes(value: Any) -> int:
     return len(json.dumps(value, default=_json_default, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
 
 
+MATCH_PAGE_SIZE = 50
+MATCH_PAGE_MAX_BYTES = 256_000
+
+
+def _write_match_pages(public_root: Path, player_dir: Path, matches: List[Dict[str, Any]]) -> str:
+    """Write an ordered manifest and bounded pages, preserving all match rows."""
+    paths = []
+    counts = []
+    for offset in range(0, len(matches), MATCH_PAGE_SIZE):
+        rows = matches[offset:offset + MATCH_PAGE_SIZE]
+        content = json.dumps(rows, default=_json_default, ensure_ascii=False, separators=(",", ":"))
+        if len(content.encode("utf-8")) > MATCH_PAGE_MAX_BYTES:
+            raise ValueError("Match page exceeds byte budget")
+        path = player_dir / f"matches-{len(paths) + 1:04d}.json"
+        path.write_text(content, encoding="utf-8")
+        paths.append(path.relative_to(public_root).as_posix())
+        counts.append(len(rows))
+    manifest = player_dir / "matches.json"
+    manifest.write_text(json.dumps({
+        "schema": "match-pages-v1", "total": len(matches), "page_size": MATCH_PAGE_SIZE,
+        "pages": paths, "counts": counts,
+    }, separators=(",", ":")), encoding="utf-8")
+    return manifest.relative_to(public_root).as_posix()
+
+
 def _split_player_extras_payload(extras_payload: Dict[str, Any]) -> tuple[Dict[str, Any], Dict[str, Any]]:
     light_payload = json.loads(
         json.dumps(extras_payload, default=_json_default, ensure_ascii=False)
@@ -2473,16 +2498,12 @@ async def write_cache(out: Path = DEFAULT_OUT) -> None:
         extras_payload, history_payload = _split_player_extras_payload(player_extras.get(player_name, {}))
 
         detail_rel_path = str(player_dir.relative_to(public_root) / "detail.json").replace("\\", "/")
-        matches_rel_path = str(player_dir.relative_to(public_root) / "matches.json").replace("\\", "/")
+        matches_rel_path = _write_match_pages(public_root, player_dir, matches_payload)
         extras_rel_path = str(player_dir.relative_to(public_root) / "extras.json").replace("\\", "/")
         history_rel_path = str(player_dir.relative_to(public_root) / "history.json").replace("\\", "/")
 
         (public_root / detail_rel_path).write_text(
             json.dumps(detail_payload, default=_json_default, ensure_ascii=False, separators=(",", ":")),
-            encoding="utf-8",
-        )
-        (public_root / matches_rel_path).write_text(
-            json.dumps(matches_payload, default=_json_default, ensure_ascii=False, separators=(",", ":")),
             encoding="utf-8",
         )
         (public_root / extras_rel_path).write_text(
@@ -2632,7 +2653,7 @@ async def write_cache(out: Path = DEFAULT_OUT) -> None:
     print(
         f"Wrote static cache: {out} "
         f"({len(player_files)} players, {len(tournament_files)} tournaments, "
-        f"{len(player_files)} player bundle entries, {len(player_files) * 4} player JSON files, "
+        f"{len(player_files)} player bundle entries, {len(list(players_dir.rglob('*.json')))} player JSON files, "
         f"{len(tournament_files)} tournament files)"
     )
 

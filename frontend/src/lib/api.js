@@ -1,5 +1,6 @@
 import axios from "axios";
 import { compareLeaderboardPlayers, getLeaderboardMetric } from "./leaderboardMetrics";
+import { readMatchPages } from "./matchPages";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const STATIC_DATA = process.env.REACT_APP_STATIC_DATA === "true";
@@ -57,7 +58,10 @@ const loadDataFile = (path) => {
           if (!response.ok) throw new Error(`Static data file is missing: ${path}`);
           return response.json();
         })
-      )
+      ).catch((error) => {
+        filePromises.delete(path);
+        throw error;
+      })
     );
   }
   return filePromises.get(path);
@@ -257,20 +261,20 @@ const loadPlayerBundle = async (cache, name) => {
   return { detail, extras };
 };
 
-const loadPlayerMatches = async (cache, name) => {
+const loadPlayerMatches = async (cache, name, page = null) => {
   const playersIndex = await loadPlayersIndex(cache);
   const canonicalName = await resolvePlayerName(cache, name);
   if (!canonicalName) return null;
   if (cache.player_details?.[canonicalName]?.matches) {
-    return cache.player_details[canonicalName].matches;
+    return readMatchPages(cache.player_details[canonicalName].matches, loadDataFile, page);
   }
   const files = resolvePlayerFiles(playersIndex, canonicalName);
   if (!files) return null;
   if (files.bundle) {
     const bundle = await loadDataFile(files.bundle);
-    return bundle?.detail?.matches || [];
+    return readMatchPages(bundle?.detail?.matches || [], loadDataFile, page);
   }
-  return loadDataFile(files.matches);
+  return readMatchPages(await loadDataFile(files.matches), loadDataFile, page);
 };
 
 const loadPlayerHistory = async (cache, name) => {
@@ -412,7 +416,7 @@ const staticGet = async (path, config = {}) => {
   }
   if (path.startsWith("/players/") && path.endsWith("/matches")) {
     const name = decodePathPart(path.slice("/players/".length, -"/matches".length));
-    return { data: (await loadPlayerMatches(cache, name)) || notFound("Player not found") };
+    return { data: (await loadPlayerMatches(cache, name, params.page ?? null)) || notFound("Player not found") };
   }
   if (path.startsWith("/players/") && path.endsWith("/history")) {
     const name = decodePathPart(path.slice("/players/".length, -"/history".length));
@@ -491,3 +495,9 @@ export const fetchPlayerHistory = (name) =>
 export const fetchLeaderboard = (limit = 25) =>
   api.get("/leaderboard", { params: { limit } }).then((r) => r.data);
 export const fetchSyncStatus = () => api.get("/sync/status").then((r) => r.data);
+
+export const fetchPlayerMatchPage = async (name, page = 0) => {
+  const response = await api.get(`/players/${encodeURIComponent(name)}/matches`, { params: STATIC_DATA ? { page } : {} });
+  if (STATIC_DATA) return response.data;
+  return { ...(await readMatchPages(response.data, loadDataFile, page)), allMatches: response.data };
+};

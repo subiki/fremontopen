@@ -15,6 +15,13 @@ on:
       - '.github/workflows/ops-review.yml'
       - 'scripts/ops_review.py'
       - 'backend/tests/test_ops_review.py'
+      - 'backend/export_static.py'
+      - 'backend/tests/test_match_pages.py'
+      - 'frontend/src/lib/matchPages.js'
+      - 'frontend/src/lib/matchPages.test.js'
+      - 'frontend/src/lib/api.js'
+      - 'frontend/src/pages/PlayerDetail.jsx'
+      - 'docs/ARCHITECTURE.md'
   workflow_dispatch: {}
 
 concurrency:
