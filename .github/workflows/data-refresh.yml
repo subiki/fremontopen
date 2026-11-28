@@ -13,9 +13,15 @@ on:
       - 'tests/test_static_data_budget.py'
       - 'backend/fargo_refresh.py'
       - 'backend/tests/test_fargo_refresh.py'
+      - 'backend/export_static.py'
+      - 'backend/tests/test_match_pages.py'
+      - 'frontend/src/lib/matchPages.js'
+      - 'frontend/src/lib/matchPages.test.js'
+      - 'frontend/src/lib/api.js'
+      - 'frontend/src/pages/PlayerDetail.jsx'
 
 concurrency:
-  group: static-data-refresh
+  group: deploy-production
   cancel-in-progress: false
 
 jobs:
@@ -80,6 +86,9 @@ jobs:
 
       - name: Test Fargo importer
         run: python -m pytest backend/tests/test_fargo_refresh.py -q
+
+      - name: Test match history export
+        run: python -m pytest backend/tests/test_match_pages.py -q
 
       - name: Sync and export static cache
         working-directory: backend
@@ -167,6 +176,12 @@ jobs:
       - name: Install frontend deps
         working-directory: frontend
         run: yarn install --frozen-lockfile
+
+      - name: Test match history client
+        working-directory: frontend
+        env:
+          CI: "true"
+        run: yarn test --watchAll=false --runInBand --runTestsByPath src/lib/matchPages.test.js
 
       - name: Build static frontend
         working-directory: frontend
