@@ -3,6 +3,12 @@ name: Deploy static demo to DreamHost shared hosting
 on:
   push:
     branches: [main]
+    # The refresh workflow builds and deploys these changes itself.
+    paths-ignore:
+      - '.github/workflows/data-refresh.yml'
+      - '.github/workflows/deploy.yml'
+      - 'scripts/check_static_data_budget.py'
+      - 'tests/test_static_data_budget.py'
   workflow_dispatch: {}
 
 concurrency:
