@@ -52,7 +52,7 @@ jobs:
           if (-not $env:FARGO_SOURCE_URL) { throw 'FARGO_SOURCE_URL is not configured; no request made' }
           $reportPath = Join-Path $env:RUNNER_TEMP "cue-fargo-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT.json"
           "FARGO_REPORT_PATH=$reportPath" >> $env:GITHUB_ENV
-          $forward = @('--source-url', $env:FARGO_SOURCE_URL, '--source-approved', '--report', $reportPath)
+          $forward = @('--source-url', $env:FARGO_SOURCE_URL, '--source-approved', '--aggregate-only', '--report', $reportPath)
           if ($env:FARGO_DAILY_LIMIT) { $forward += @('--limit', $env:FARGO_DAILY_LIMIT) }
           if ($env:FARGO_SOURCE_LABEL) { $forward += @('--source-label', $env:FARGO_SOURCE_LABEL) }
           if ($env:FARGO_FETCH_DELAY_SECONDS) { $forward += @('--delay', $env:FARGO_FETCH_DELAY_SECONDS) }
@@ -88,7 +88,7 @@ jobs:
           }
           exit $result
 
-      - name: Keep batch report
+      - name: Keep aggregate batch report
         if: always() && env.FARGO_REPORT_PATH != ''
         uses: actions/upload-artifact@v7
         with:

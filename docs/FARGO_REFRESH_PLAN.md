@@ -8,7 +8,12 @@ Use an authorized UTF-8 CSV or JSON export with player name, rating, and, when
 supplied, Fargo ID and robustness. CSV uses `name,rating,fargo_id,robustness`;
 JSON accepts an array of objects or a `players` array. Obtain explicit approval
 for unattended retrieval and public Fremont Open publication, including the
-allowed fields and limits. A licensed provider file is the safe manual option;
+allowed fields, limits and retention. Explain that the public Git repository
+retains changes to ratings, IDs, robustness and provenance in Git history and
+the website distributes its static JSON as well as rendering player cards.
+Do not activate a feed that permits only a subset of those uses or fields
+without adapting and verifying the publication path. Confirm snapshot as-of
+time or cadence, attribution, and correction/withdrawal handling. A licensed provider file is the safe manual option;
 an authorized HTTPS snapshot is the unattended option. The job fetches **one
 snapshot** and applies a subset, not one HTTP request per player. Do not commit
 raw exports, credentials or a secret URL.
@@ -38,8 +43,9 @@ python backend/fargo_incremental.py --source-file C:\path\to\authorized.csv --li
 Compare a small batch against the provider: an existing ID, a newly verified
 identity, and a same-name/conflicting ID that must not update. Use an isolated
 checkout and copied overrides for the first write test. Real file writes and all
-HTTPS reads require `--source-approved`. The local report lists outcomes; do
-not publish the raw source or unreviewed matches. Report statuses distinguish
+HTTPS reads require `--source-approved`. The local report lists individual outcomes; keep it private. GitHub Actions
+uses `--aggregate-only` for its public summary and artifact, including dry runs.
+Do not publish the raw source or unreviewed matches. Report statuses distinguish
 updated, partial, no updates (nonzero), no due players (separate status), and
 failure. The per-UTC-day cap also applies across manual reruns. No checked timestamp is written for an unsuccessful identity.
 
@@ -68,7 +74,8 @@ activity (recent match export and attendance), missing values and oldest checks 
 starvation. Recheck at 30 days, defer attempted players for 7 days, and report 35-day
 check coverage. This measures when CueStats checked the approved feed, not when
 the provider recalculated a rating. Confirm the feed's update cadence before
-activating. Access denial pauses further attempts. Resolve provider permission and
+activating. Verify the player-card date is labelled as a check date, not the
+provider's rating date, before publishing the first new batch. Access denial pauses further attempts. Resolve provider permission and
 remove `source_paused` from the state file before restarting. Rate limiting
 stops immediately and persists a cooldown of at least a day or the longer
 `Retry-After`. Empty, unexpected or

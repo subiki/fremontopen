@@ -28,6 +28,13 @@ RECHECK_DAYS = 30
 RETRY_DAYS = 7
 DENIAL = {401, 403, 407, 429, 451}
 MAX_SOURCE_BYTES = 8 * 1024 * 1024
+# Explicit allowlist for logs and public Actions artifacts. Detailed decisions
+# are useful for a private local pilot, not public run output.
+PUBLIC_REPORT_FIELDS = (
+    "status", "updated", "skipped", "ambiguous", "failed", "dry_run",
+    "checked_at", "attempted", "deferred", "fresh_35_days", "rated", "missing",
+    "reason",
+)
 
 
 class SourceError(ValueError):
@@ -309,6 +316,7 @@ def main(argv=None):
     p.add_argument("--source-label", default="authorized-fargo-export")
     p.add_argument("--delay", type=float, default=5)
     p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--aggregate-only", action="store_true", help="Omit player identities and individual outcomes from report")
     args = p.parse_args(argv)
     if not 1 <= args.limit <= 100 or not 5 <= args.delay <= 600:
         p.error("limit must be 1–100; delay must be 5–600 seconds")
@@ -377,8 +385,9 @@ def main(argv=None):
     except (OSError, KeyError, TypeError, ValueError, OverflowError):
         # Don't put source URLs, account identifiers, or provider bodies in logs.
         report["reason"] = "input, lock, or filesystem error; check configuration and data"
-    atomic_json(args.report, report)
-    print(json.dumps({k: v for k, v in report.items() if k != "results"}))
+    public_report = {k: report[k] for k in PUBLIC_REPORT_FIELDS if k in report}
+    atomic_json(args.report, public_report if args.aggregate_only else report)
+    print(json.dumps(public_report))
     return 0 if report["status"] in {"updated", "partial"} else (2 if report["status"] in {"no_due_players", "daily_limit"} else 1)
 
 
