@@ -1,13 +1,13 @@
 # Static Refresh Summary
 
-- Generated: `2026-12-02T15:15:28.800351+00:00`
+- Generated: `2026-12-02T15:44:11.481893+00:00`
 - Total JSON files: `3476`
-- Total JSON bytes: `38175869`
-- cache.json bytes: `17254`
+- Total JSON bytes: `38176640`
+- cache.json bytes: `17257`
 
 ## Heaviest Stats Sections
 
-- `season_standings`: `3600` bytes
+- `season_standings`: `3603` bytes
 - `tournament_field_duration_trend`: `2835` bytes
 - `upset_tracker`: `2733` bytes
 - `anniversary_matches`: `1942` bytes
@@ -33,7 +33,7 @@
 
 - `data/players-index.json`: `726514` bytes
 - `data/tournaments-index.json`: `297383` bytes
-- `data/season-standings.json`: `197373` bytes
+- `data/season-standings.json`: `197578` bytes
 - `data/players-search-index.json`: `42860` bytes
 - `data/tournaments-search-index.json`: `28767` bytes
 - `data/streak-leaders.json`: `28713` bytes
@@ -43,27 +43,21 @@
 - `data/tournament-duration-groups.json`: `3680` bytes
 - `data/single-tournament-overperformers.json`: `3302` bytes
 - `data/data-size-report.json`: `2423` bytes
-- `data/refresh-change-report.json`: `413` bytes
+- `data/refresh-change-report.json`: `976` bytes
 - `data/version.json`: `82` bytes
 
 ## Since Previous Refresh
 
-- Previous generated: `2026-11-28T21:17:24.991052+00:00`
+- Previous generated: `2026-12-02T15:15:28.800351+00:00`
 - JSON file delta: `+0`
-- Total JSON bytes delta: `+1208`
+- Total JSON bytes delta: `+771`
 - cache.json bytes delta: `+3`
 
 ### Top-Level File Deltas
 
-- `data/tournaments-index.json`: `+545` bytes (`296838` -> `297383`)
-- `data/season-standings.json`: `-205` bytes (`197578` -> `197373`)
-- `data/refresh-change-report.json`: `-159` bytes (`572` -> `413`)
-- `data/data-size-report.json`: `-12` bytes (`2435` -> `2423`)
-- `data/tournaments-search-index.json`: `+1` bytes (`28766` -> `28767`)
+- `data/refresh-change-report.json`: `+563` bytes (`413` -> `976`)
+- `data/season-standings.json`: `+205` bytes (`197373` -> `197578`)
 
 ### Stats Section Deltas
 
-- `tournament_field_duration_trend`: `+4` bytes (`2831` -> `2835`)
-- `season_standings`: `-3` bytes (`3603` -> `3600`)
-- `tournament_duration_trend`: `+1` bytes (`1236` -> `1237`)
-- `tournament_player_count_trend`: `+1` bytes (`951` -> `952`)
+- `season_standings`: `+3` bytes (`3600` -> `3603`)
