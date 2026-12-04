@@ -1,0 +1,98 @@
+name: Daily Fargo rating refresh (PREFECT)
+
+on:
+  schedule:
+    - cron: "20 15 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Validate source and identities without writing overrides or progress"
+        type: boolean
+        default: true
+
+# Share the existing production writer lock; this job never builds or deploys.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  refresh-ratings:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'workflow_dispatch' && inputs.dry_run) ||
+      vars.FARGO_REFRESH_ENABLED == 'true')
+    runs-on: [self-hosted, Windows, PREFECT]
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      FARGO_SOURCE_URL: ${{ secrets.FARGO_SOURCE_URL }}
+      FARGO_SOURCE_LABEL: ${{ vars.FARGO_SOURCE_LABEL }}
+      FARGO_DAILY_LIMIT: ${{ vars.FARGO_DAILY_LIMIT }}
+      FARGO_FETCH_DELAY_SECONDS: ${{ vars.FARGO_FETCH_DELAY_SECONDS }}
+      FARGO_ALLOW_VERIFIED_NAMES: ${{ vars.FARGO_ALLOW_VERIFIED_NAMES }}
+      FARGO_DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+      GIT_TERMINAL_PROMPT: '0'
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          clean: true
+      - name: Verify machine and run focused tests
+        run: |
+          if ($env:COMPUTERNAME -ne 'PREFECT') { throw 'Expected the PREFECT runner' }
+          python -m unittest discover -s backend/tests -p test_fargo_incremental.py -v
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Apply bounded Fargo batch
+        run: |
+          if (-not $env:FARGO_SOURCE_URL) { throw 'FARGO_SOURCE_URL is not configured; no request made' }
+          $reportPath = Join-Path $env:RUNNER_TEMP "cue-fargo-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT.json"
+          "FARGO_REPORT_PATH=$reportPath" >> $env:GITHUB_ENV
+          $forward = @('--source-url', $env:FARGO_SOURCE_URL, '--source-approved', '--aggregate-only', '--report', $reportPath)
+          if ($env:FARGO_DAILY_LIMIT) { $forward += @('--limit', $env:FARGO_DAILY_LIMIT) }
+          if ($env:FARGO_SOURCE_LABEL) { $forward += @('--source-label', $env:FARGO_SOURCE_LABEL) }
+          if ($env:FARGO_FETCH_DELAY_SECONDS) { $forward += @('--delay', $env:FARGO_FETCH_DELAY_SECONDS) }
+          if ($env:FARGO_ALLOW_VERIFIED_NAMES -eq 'true') { $forward += '--allow-name-matches' }
+          if ($env:FARGO_DRY_RUN -eq 'true') { $forward += '--dry-run' }
+          python backend/fargo_incremental.py @forward
+          $result = $LASTEXITCODE
+          if (Test-Path -LiteralPath $reportPath) {
+            $report = Get-Content -LiteralPath $reportPath -Raw | ConvertFrom-Json
+            "Fargo batch: $($report.status). Updated $($report.updated); skipped $($report.skipped); ambiguous $($report.ambiguous); failed $($report.failed). 35-day freshness: $($report.fresh_35_days)/$($report.rated)." >> $env:GITHUB_STEP_SUMMARY
+          }
+          if ($env:FARGO_DRY_RUN -ne 'true') {
+            git add -- backend/player_overrides.json
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            if (Test-Path -LiteralPath backend/fargo_refresh_state.json) {
+              git add -- backend/fargo_refresh_state.json
+              if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            }
+            git diff --cached --quiet
+            $diffStatus = $LASTEXITCODE
+            if ($diffStatus -gt 1) { exit $diffStatus }
+            if ($diffStatus -eq 1) {
+              git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Record bounded Fargo refresh and progress'
+              if ($LASTEXITCODE) { exit $LASTEXITCODE }
+              # Non-force push fails rather than overwriting any concurrent human change.
+              git push origin HEAD:refs/heads/main
+              if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            }
+          }
+          if ($result -eq 2) {
+            Write-Output 'No update: no due players or the daily limit was reached.'
+            exit 0
+          }
+          exit $result
+
+      - name: Keep aggregate batch report
+        if: always() && env.FARGO_REPORT_PATH != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: fargo-refresh-report
+          path: ${{ env.FARGO_REPORT_PATH }}
+          if-no-files-found: ignore
+          retention-days: 7
