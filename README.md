@@ -304,8 +304,7 @@ The scheduled refresh workflow is:
 .github/workflows/data-refresh.yml
 ```
 
-It runs Tuesdays at 18:30 UTC for tournament data, runs on the first day of
-each month at 19:30 UTC for optional Fargo refresh, and can also be started
+It runs Tuesdays at 18:30 UTC for tournament data and can also be started
 manually. The workflow syncs Challonge into the tracked SQLite cache, runs
 conservative dedupe and the validation report, exports
 `frontend/public/data/cache.json`, verifies the static frontend build, commits
@@ -318,13 +317,9 @@ Additional required secrets:
 | `CHALLONGE_API_KEY` | Challonge API key |
 | `CHALLONGE_SUBDOMAIN` | `fremontopen` |
 
-Optional Fargo refresh secrets:
-
-| Secret | Example |
-|---|---|
-| `FARGO_SOURCE_URL` | Authorized CSV/JSON/HTML source URL |
-| `FARGO_SOURCE_LABEL` | `monthly-authorized-source` |
-| `FARGO_FETCH_DELAY_SECONDS` | `5` |
+Fargo ratings are updated separately by the gated daily PREFECT workflow and
+published by the next normal static refresh. See the [Fargo runbook](docs/FARGO_REFRESH_PLAN.md)
+for authorized sources, verification, and rollback. No provider source is assumed.
 
 ## Manual Upload
 

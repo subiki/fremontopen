@@ -6,12 +6,15 @@ an authorized URL that permits crawling.
 """
 import argparse
 import csv
+from contextlib import contextmanager
 import html
 import ipaddress
 import json
+import os
 import re
 import socket
 import sys
+import tempfile
 import time
 import urllib.parse
 import urllib.request
@@ -238,11 +241,41 @@ def _load_overrides(path: Path) -> Dict[str, Any]:
     return data
 
 
+@contextmanager
+def override_lock(path):
+    # Native advisory lock drops on abnormal process exit; the lock file is not deleted.
+    with path.with_suffix(path.suffix + ".lock").open("a+b") as handle:
+        if os.name == "nt":
+            import msvcrt
+            if handle.tell() == 0:
+                handle.write(b"\0")
+                handle.flush()
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield
+
+
+def atomic_json(path, data):
+    fd, tmp = tempfile.mkstemp(prefix=path.name + ".", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as output:
+            json.dump(data, output, ensure_ascii=False, indent=2, sort_keys=True)
+            output.write("\n")
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+
+
+
 def _write_json(path: Path, data: Dict[str, Any]) -> None:
-    path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    atomic_json(path, data)
 
 
-def refresh_fargo_overrides(
+def _refresh_fargo_overrides_unlocked(
     source_text: str,
     source_kind: str,
     player_names: List[str],
@@ -317,6 +350,20 @@ def refresh_fargo_overrides(
     if not dry_run and matched:
         _write_json(overrides_path, current)
     return report
+
+
+def refresh_fargo_overrides(
+    source_text: str,
+    source_kind: str,
+    player_names: List[str],
+    overrides_path: Path = DEFAULT_OVERRIDES,
+    source_label: str = "authorized-export",
+    dry_run: bool = False,
+) -> Dict[str, Any]:
+    with override_lock(overrides_path):
+        return _refresh_fargo_overrides_unlocked(
+            source_text, source_kind, player_names, overrides_path, source_label, dry_run
+        )
 
 
 def main() -> int:
