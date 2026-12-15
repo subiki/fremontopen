@@ -1,0 +1,32 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Birthday Racks · Fremont Open</title><style>
+*{box-sizing:border-box}body{margin:0;background:#071b18;color:#f7eedc;font:16px system-ui,sans-serif}main{max-width:820px;margin:auto;padding:28px 16px 56px}a{color:#f1d087}header,p{margin:0 0 12px}.hero{position:relative;overflow:hidden;background:radial-gradient(ellipse at 90% 0%,#33785e,#10372e 64%);padding:clamp(18px,5vw,40px);border:1px solid #699582;border-radius:24px;box-shadow:0 16px 40px #0006}.kicker{color:#ffe099;font-weight:750;letter-spacing:.12em;text-transform:uppercase;font-size:.8rem}h1{font:700 clamp(2.25rem,7vw,4.6rem)/1 Georgia;margin:10px 0 12px}h2{font:700 1.7rem Georgia;margin:28px 0 10px}.score{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:24px 0 14px}.score div{padding:10px 8px;border-radius:12px;border:1px solid #6d9785;background:#0a3028}.score strong{display:block;font-size:clamp(1.02rem,3.7vw,2rem);white-space:nowrap}.score span{color:#c9e2d8;font-size:.83rem}.hint,footer{color:#c7ded2;font-size:.9rem}table{width:100%;border-collapse:collapse;border:1px solid #4f7368;background:#12332c}th,td{text-align:right;padding:9px 8px;border-bottom:1px solid #456b5e}th:first-child{text-align:left}thead{background:#1b493b;color:#ffe099}footer{margin-top:24px}
+</style><main><header><a href="/">← Fremont Open</a></header><section class="hero"><p class="kicker">Birthday session · Dec. 15, 2026</p><h1>Birthday Racks</h1><p>One birthday. As many racks as it takes.</p><div class="score" aria-live="polite"><div><strong id="count">3</strong><span>Racks today</span></div><div><strong id="record">1 W / 2 L</strong><span>Today’s record</span></div><div><strong id="rate">33%</strong><span>Win rate</span></div></div><p class="hint"><span id="stamp"></span> · <span id="status">Checking the live tally…</span></p></section><section><h2>Birthday history</h2><p id="career"></p><table aria-label="Results by birthday year"><thead><tr><th scope="col">Year</th><th scope="col">Racks</th><th scope="col">Record</th><th scope="col">Win %</th></tr></thead><tbody id="years"></tbody></table></section><section><h2>By game</h2><table aria-label="All-time results by game"><thead><tr><th scope="col">Game</th><th scope="col">Racks</th><th scope="col">Record</th><th scope="col">Win %</th></tr></thead><tbody id="games"></tbody></table></section><footer>Aggregate results only. No opponent names or individual rack logs.</footer></main><script>const history=[{"year":2022,"wins":21,"losses":14,"games":{"8-ball":{"wins":21,"losses":14}}},{"year":2023,"wins":28,"losses":13,"games":{"8-ball":{"wins":28,"losses":13}}},{"year":2024,"wins":35,"losses":15,"games":{"8-ball":{"wins":35,"losses":15}}},{"year":2025,"wins":31,"losses":29,"games":{"8-ball":{"wins":18,"losses":15},"9-ball":{"wins":5,"losses":9},"Other / unlisted":{"wins":8,"losses":5}}}],seed={"date":"2026-12-15","updatedAt":"2026-12-15T23:00:14.266Z","wins":1,"losses":2,"games":{"8-ball":{"wins":1,"losses":2}}};
+const allowed=['8-ball','9-ball','10-ball','Other / unlisted'];
+const el=id=>document.getElementById(id);
+const pct=(w,l)=>w+l?Math.round(100*w/(w+l))+'%':'—';
+function label(px){return px.wins+' W / '+px.losses+' L'}
+function valid(x){return x?.date===seed.date&&Number.isFinite(Date.parse(x.updatedAt))&&[x.wins,x.losses].every(n=>Number.isSafeInteger(n)&&n>=0)&&x.games&&Object.entries(x.games).every(([k,v])=>allowed.includes(k)&&[v?.wins,v?.losses].every(n=>Number.isSafeInteger(n)&&n>=0))&&['wins','losses'].every(k=>Object.values(x.games).reduce((s,g)=>s+g[k],0)===x[k]);}
+function render(x){
+  el('count').textContent=x.wins+x.losses;
+  el('record').textContent=label(x);
+  el('rate').textContent=pct(x.wins,x.losses);
+  el('stamp').textContent='Updated '+new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',hour:'numeric',minute:'2-digit',timeZoneName:'short'}).format(new Date(x.updatedAt));
+  const years=[...history,{year:2026,...x}];
+  el('years').innerHTML=years.map(y=>'<tr><th scope="row">'+y.year+'</th><td>'+ (y.wins+y.losses)+'</td><td>'+label(y)+'</td><td>'+pct(y.wins,y.losses)+'</td></tr>').join('');
+  const w=years.reduce((n,y)=>n+y.wins,0), l=years.reduce((n,y)=>n+y.losses,0);
+  el('career').textContent=(w+l)+' racks · '+w+' wins · '+l+' losses · '+pct(w,l);
+  el('games').innerHTML=allowed.map(k=>{const g=years.reduce((s,y)=>({wins:s.wins+(y.games[k]?.wins??0),losses:s.losses+(y.games[k]?.losses??0)}),{wins:0,losses:0});return g.wins+g.losses?'<tr><th scope="row">'+k+'</th><td>'+ (g.wins+g.losses)+'</td><td>'+label(g)+'</td><td>'+pct(g.wins,g.losses)+'</td></tr>':''}).join('');
+}
+let newest=seed;
+render(newest);
+async function refresh(){
+  try{
+    const r=await fetch('https://raw.githubusercontent.com/subiki/fremontopen/birthday-live-data/birthday-live.json?t='+Math.floor(Date.now()/60000),{cache:'no-store',credentials:'omit'});
+    if(!r.ok)throw Error('feed unavailable');
+    const x=await r.json();if(!valid(x))throw Error('invalid feed');
+    if(Date.parse(x.updatedAt)>=Date.parse(newest.updatedAt)){newest=x;render(newest);}
+    el('status').textContent='Refreshes automatically during the session';
+  }catch{el('status').textContent='Showing the last available tally. Retrying automatically.'}
+}
+refresh();setInterval(refresh,60000);
+</script></html>
