@@ -1,11 +1,11 @@
 {
   "date": "2026-12-15",
-  "updatedAt": "2026-12-15T23:40:50.685Z",
-  "wins": 2,
+  "updatedAt": "2026-12-15T23:48:26.818Z",
+  "wins": 3,
   "losses": 4,
   "games": {
     "8-ball": {
-      "wins": 2,
+      "wins": 3,
       "losses": 3
     },
     "10-ball": {
