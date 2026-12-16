@@ -11,65 +11,31 @@
 .running figcaption{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;color:#d9e7df;font-size:.9rem}
 .running strong:first-child{color:#9ee2bb}.running strong:last-child{color:#ffc28f}
 .running .chart-note{margin:6px 0 0;font-size:.85rem;color:#c7ded2}
-</style><main><header><a href="/">← Fremont Open</a></header><section class="hero"><p class="kicker">Birthday session · Dec. 15, 2026</p><h1>Birthday Racks</h1><p>One birthday. As many racks as it takes.</p><div class="score" aria-live="polite"><div><strong id="count">3</strong><span>Racks today</span></div><div><strong id="record">1 W / 2 L</strong><span>Today’s record</span></div><div><strong id="rate">33%</strong><span>Win rate</span></div></div><p class="hint"><span id="stamp"></span> · <span id="status">Checking the live tally…</span></p></section><section><h2>Today, rack by rack</h2><figure class="running"><figcaption><strong>● Wins</strong><strong>▧ Losses</strong></figcaption><div id="running-chart"></div><p class="chart-note" id="running-note"></p></figure></section><section><h2>Birthday history</h2><p id="career"></p><figure class="trend"><figcaption>Rack wins and losses by year · 2026 in progress</figcaption><div id="year-trend" aria-hidden="true"></div></figure><table aria-label="Results by birthday year"><thead><tr><th scope="col">Year</th><th scope="col">Racks</th><th scope="col">Record</th><th scope="col">Win %</th></tr></thead><tbody id="years"></tbody></table></section><section><h2>By game</h2><table aria-label="All-time results by game"><thead><tr><th scope="col">Game</th><th scope="col">Racks</th><th scope="col">Record</th><th scope="col">Win %</th></tr></thead><tbody id="games"></tbody></table></section><footer>No opponent names, rack times, or individual game details.</footer></main><script>const history=[{"year":2022,"wins":21,"losses":19,"games":{"8-ball":{"wins":21,"losses":19}}},{"year":2023,"wins":28,"losses":13,"games":{"8-ball":{"wins":28,"losses":13}}},{"year":2024,"wins":35,"losses":15,"games":{"8-ball":{"wins":35,"losses":15}}},{"year":2025,"wins":31,"losses":29,"games":{"8-ball":{"wins":18,"losses":15},"9-ball":{"wins":5,"losses":9},"Other / unlisted":{"wins":8,"losses":5}}}],seed={"date":"2026-12-15","updatedAt":"2026-12-16T00:29:22.442Z","wins":5,"losses":5,"games":{"8-ball":{"wins":5,"losses":4},"10-ball":{"wins":0,"losses":1}},"winsByRack":[1,1,1,1,1,2,3,4,5,5]};
-const allowed=['8-ball','9-ball','10-ball','Other / unlisted'];
-const el=id=>document.getElementById(id);
-const pct=(w,l)=>w+l?Math.round(100*w/(w+l))+'%':'—';
-function label(px){return px.wins+' W / '+px.losses+' L'}
-function valid(x){return x?.date===seed.date&&Number.isFinite(Date.parse(x.updatedAt))&&[x.wins,x.losses].every(n=>Number.isSafeInteger(n)&&n>=0)&&x.games&&Object.entries(x.games).every(([k,v])=>allowed.includes(k)&&[v?.wins,v?.losses].every(n=>Number.isSafeInteger(n)&&n>=0))&&['wins','losses'].every(k=>Object.values(x.games).reduce((s,g)=>s+g[k],0)===x[k]);}
-
-function validSeries(x){
-  const s=x.winsByRack;
-  return Array.isArray(s)&&s.length<=500&&s.length===x.wins+x.losses&&(s.at(-1)??0)===x.wins&&
-    s.every((w,i)=>Number.isSafeInteger(w)&&[0,1].includes(w-(s[i-1]??0)));
-}
-let running=seed;
-function renderRunning(x){
-  if(validSeries(x))running=x;
-  const a=[0,...running.winsByRack], n=a.length-1, b=a.map((w,i)=>i-w);
-  const max=Math.max(1,running.wins,running.losses);
-  const px=i=>30+250*i/Math.max(1,n), py=k=>90-70*k/max;
-  const line=s=>s.map((v,i)=>px(i)+','+py(v)).join(' ');
-  const title='Running wins and losses through '+n+' racks: '+label(running);
-  el('running-chart').innerHTML='<svg viewBox="0 0 308 116" role="img" aria-label="'+title+'" xmlns="http://www.w3.org/2000/svg">'+
-    '<path d="M30 20V90H280 M30 '+py(max)+'H280" fill="none" stroke="#52786a"/>'+
-    '<g fill="#d9e7df" font-size="10"><text x="24" y="23" text-anchor="end">'+max+'</text><text x="24" y="94" text-anchor="end">0</text>'+
-    '<text x="30" y="106">0</text><text x="280" y="106" text-anchor="end">Rack '+n+'</text></g>'+
-    '<polyline points="'+line(a)+'" fill="none" stroke="#9ee2bb" stroke-width="3" stroke-linejoin="round"/>'+
-    '<polyline points="'+line(b)+'" fill="none" stroke="#ffc28f" stroke-width="3" stroke-dasharray="4 3" stroke-linejoin="round"/></svg>';
-  el('running-note').textContent=n<x.wins+x.losses?'Chart through rack '+n+'; waiting for the latest rack sequence.':label(running)+' through '+n+' racks';
-}
-
-function render(x){
-  renderRunning(x);
-  el('count').textContent=x.wins+x.losses;
-  el('record').textContent=label(x);
-  el('rate').textContent=pct(x.wins,x.losses);
-  el('stamp').textContent='Updated '+new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',hour:'numeric',minute:'2-digit',timeZoneName:'short'}).format(new Date(x.updatedAt));
-  const years=[...history,{year:2026,...x}];
-
-  const scale = Math.max(1, ...years.map(y => y.wins + y.losses));
-  el('year-trend').innerHTML = years.map(y =>
-    '<div class="trend-row"><span>'+y.year+'</span><div class="trend-rail">'+
-    '<span class="trend-win" style="width:'+(100*y.wins/scale)+'%"></span>'+
-    '<span class="trend-loss" style="width:'+(100*y.losses/scale)+'%"></span></div>'+
-    '<span class="trend-value">'+label(y)+'</span></div>'
-  ).join('');
-  el('years').innerHTML=years.map(y=>'<tr><th scope="row">'+y.year+'</th><td>'+ (y.wins+y.losses)+'</td><td>'+label(y)+'</td><td>'+pct(y.wins,y.losses)+'</td></tr>').join('');
-  const w=years.reduce((n,y)=>n+y.wins,0), l=years.reduce((n,y)=>n+y.losses,0);
-  el('career').textContent=(w+l)+' racks · '+w+' wins · '+l+' losses · '+pct(w,l);
-  el('games').innerHTML=allowed.map(k=>{const g=years.reduce((s,y)=>({wins:s.wins+(y.games[k]?.wins??0),losses:s.losses+(y.games[k]?.losses??0)}),{wins:0,losses:0});return g.wins+g.losses?'<tr><th scope="row">'+k+'</th><td>'+ (g.wins+g.losses)+'</td><td>'+label(g)+'</td><td>'+pct(g.wins,g.losses)+'</td></tr>':''}).join('');
-}
-let newest=seed;
-render(newest);
-async function refresh(){
-  try{
-    const r=await fetch('https://raw.githubusercontent.com/subiki/fremontopen/birthday-live-data/birthday-live.json?t='+Math.floor(Date.now()/60000),{cache:'no-store',credentials:'omit'});
-    if(!r.ok)throw Error('feed unavailable');
-    const x=await r.json();if(!valid(x))throw Error('invalid feed');
-    if(Date.parse(x.updatedAt)>=Date.parse(newest.updatedAt)){newest=x;render(newest);}
-    el('status').textContent='Refreshes automatically during the session';
-  }catch{el('status').textContent='Showing the last available tally. Retrying automatically.'}
-}
-refresh();setInterval(refresh,60000);
-</script></html>
+</style>
+<main>
+<header><a href="/">← Fremont Open</a></header>
+<section class="hero"><p class="kicker">Birthday session · Dec. 15, 2026</p><h1>Birthday Racks</h1><p>One birthday. As many racks as it takes.</p><div class="score"><div><strong id="count">44</strong><span>Racks played</span></div><div><strong id="record">27 W / 17 L</strong><span>Session record</span></div><div><strong id="rate">61%</strong><span>Win rate</span></div></div><p class="hint">Completed session</p>
+</section>
+<section><h2>Dec. 15, rack by rack</h2><figure class="running"><figcaption><strong>● Wins</strong><strong>▧ Losses</strong></figcaption><div id="running-chart"><svg viewBox="0 0 308 116" role="img" aria-label="Running wins and losses through 44 racks: 27 W / 17 L" xmlns="http://www.w3.org/2000/svg"><path d="M30 20V90H280 M30 20H280" fill="none" stroke="#52786a"/><g fill="#d9e7df" font-size="10"><text x="24" y="23" text-anchor="end">27</text><text x="24" y="94" text-anchor="end">0</text><text x="30" y="106">0</text><text x="280" y="106" text-anchor="end">Rack 44</text></g>
+<polyline points="30,90 35.68181818181818,87.4074074074074 41.36363636363636,87.4074074074074 47.04545454545455,87.4074074074074 52.72727272727273,87.4074074074074 58.40909090909091,87.4074074074074 64.0909090909091,84.81481481481481 69.77272727272728,82.22222222222223 75.45454545454545,79.62962962962963 81.13636363636363,77.03703703703704 86.81818181818181,77.03703703703704 92.5,74.44444444444444 98.18181818181819,71.85185185185185 103.86363636363636,69.25925925925927 109.54545454545455,69.25925925925927 115.22727272727273,66.66666666666667 120.9090909090909,64.07407407407408 126.5909090909091,61.48148148148148 132.27272727272725,61.48148148148148 137.95454545454544,58.888888888888886 143.63636363636363,58.888888888888886 149.3181818181818,58.888888888888886 155,58.888888888888886 160.6818181818182,56.2962962962963 166.36363636363637,53.7037037037037 172.04545454545453,53.7037037037037 177.72727272727272,53.7037037037037 183.4090909090909,51.111111111111114 189.0909090909091,51.111111111111114 194.77272727272728,51.111111111111114 200.45454545454547,48.51851851851852 206.13636363636363,48.51851851851852 211.8181818181818,45.925925925925924 217.5,43.333333333333336 223.1818181818182,40.74074074074074 228.86363636363637,40.74074074074074 234.54545454545453,40.74074074074074 240.22727272727272,38.148148148148145 245.9090909090909,35.55555555555556 251.5909090909091,32.96296296296296 257.27272727272725,30.370370370370374 262.9545454545455,27.77777777777778 268.6363636363636,25.18518518518519 274.3181818181818,22.592592592592595 280,20" fill="none" stroke="#9ee2bb" stroke-width="3" stroke-linejoin="round"/><polyline points="30,90 35.68181818181818,90 41.36363636363636,87.4074074074074 47.04545454545455,84.81481481481481 52.72727272727273,82.22222222222223 58.40909090909091,79.62962962962963 64.0909090909091,79.62962962962963 69.77272727272728,79.62962962962963 75.45454545454545,79.62962962962963 81.13636363636363,79.62962962962963 86.81818181818181,77.03703703703704 92.5,77.03703703703704 98.18181818181819,77.03703703703704 103.86363636363636,77.03703703703704 109.54545454545455,74.44444444444444 115.22727272727273,74.44444444444444 120.9090909090909,74.44444444444444 126.5909090909091,74.44444444444444 132.27272727272725,71.85185185185185 137.95454545454544,71.85185185185185 143.63636363636363,69.25925925925927 149.3181818181818,66.66666666666667 155,64.07407407407408 160.6818181818182,64.07407407407408 166.36363636363637,64.07407407407408 172.04545454545453,61.48148148148148 177.72727272727272,58.888888888888886 183.4090909090909,58.888888888888886 189.0909090909091,56.2962962962963 194.77272727272728,53.7037037037037 200.45454545454547,53.7037037037037 206.13636363636363,51.111111111111114 211.8181818181818,51.111111111111114 217.5,51.111111111111114 223.1818181818182,51.111111111111114 228.86363636363637,48.51851851851852 234.54545454545453,45.925925925925924 240.22727272727272,45.925925925925924 245.9090909090909,45.925925925925924 251.5909090909091,45.925925925925924 257.27272727272725,45.925925925925924 262.9545454545455,45.925925925925924 268.6363636363636,45.925925925925924 274.3181818181818,45.925925925925924 280,45.925925925925924" fill="none" stroke="#ffc28f" stroke-width="3" stroke-dasharray="4 3" stroke-linejoin="round"/></svg></div><p class="chart-note" id="running-note">27 W / 17 L through 44 racks</p></figure>
+</section>
+<section><h2>Birthday history</h2><p id="career">235 racks · 142 wins · 93 losses · 60%</p><figure class="trend"><figcaption>Rack wins and losses by year</figcaption><div id="year-trend" aria-hidden="true"><div class="trend-row"><span>2022</span><div class="trend-rail"><span class="trend-win" style="width:35%"></span><span class="trend-loss" style="width:31.666666666666668%"></span></div><span class="trend-value">21 W / 19 L</span></div><div class="trend-row"><span>2023</span><div class="trend-rail"><span class="trend-win" style="width:46.666666666666664%"></span><span class="trend-loss" style="width:21.666666666666668%"></span></div><span class="trend-value">28 W / 13 L</span></div><div class="trend-row"><span>2024</span><div class="trend-rail"><span class="trend-win" style="width:58.333333333333336%"></span><span class="trend-loss" style="width:25%"></span></div><span class="trend-value">35 W / 15 L</span></div><div class="trend-row"><span>2025</span><div class="trend-rail"><span class="trend-win" style="width:51.666666666666664%"></span><span class="trend-loss" style="width:48.333333333333336%"></span></div><span class="trend-value">31 W / 29 L</span></div><div class="trend-row"><span>2026</span><div class="trend-rail"><span class="trend-win" style="width:45%"></span><span class="trend-loss" style="width:28.333333333333332%"></span></div><span class="trend-value">27 W / 17 L</span></div></div></figure><table aria-label="Results by birthday year"><thead>
+<tr><th scope="col">Year</th><th scope="col">Racks</th><th scope="col">Record</th><th scope="col">Win %</th></tr></thead><tbody id="years">
+<tr><th scope="row">2022</th><td>40</td><td>21 W / 19 L</td><td>53%</td></tr>
+<tr><th scope="row">2023</th><td>41</td><td>28 W / 13 L</td><td>68%</td></tr>
+<tr><th scope="row">2024</th><td>50</td><td>35 W / 15 L</td><td>70%</td></tr>
+<tr><th scope="row">2025</th><td>60</td><td>31 W / 29 L</td><td>52%</td></tr>
+<tr><th scope="row">2026</th><td>44</td><td>27 W / 17 L</td><td>61%</td></tr>
+</tbody></table>
+</section>
+<section><h2>By game</h2><table aria-label="All-time results by game"><thead>
+<tr><th scope="col">Game</th><th scope="col">Racks</th><th scope="col">Record</th><th scope="col">Win %</th></tr></thead><tbody id="games">
+<tr><th scope="row">8-ball</th><td>205</td><td>129 W / 76 L</td><td>63%</td></tr>
+<tr><th scope="row">9-ball</th><td>15</td><td>5 W / 10 L</td><td>33%</td></tr>
+<tr><th scope="row">10-ball</th><td>1</td><td>0 W / 1 L</td><td>0%</td></tr>
+<tr><th scope="row">Other / unlisted</th><td>14</td><td>8 W / 6 L</td><td>57%</td></tr>
+</tbody></table>
+</section>
+<footer>No opponent names, rack times, or individual game details.</footer>
+</main>
+</html>
