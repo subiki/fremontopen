@@ -5,13 +5,43 @@
 .trend figcaption{margin-bottom:10px;color:#c7ded2;font-size:.9rem}
 .trend-row{display:grid;grid-template-columns:3.8rem minmax(0,1fr) 5.75rem;gap:8px;align-items:center;margin:7px 0;font-size:.85rem;font-variant-numeric:tabular-nums}
 .trend-row:last-child{color:#ffe099}.trend-rail{display:flex;height:14px;border-radius:3px;overflow:hidden;background:#071b18}.trend-win{background:#8dd6af}.trend-loss{background:#e6aa73}.trend-value{text-align:right;white-space:nowrap}
-</style><main><header><a href="/">← Fremont Open</a></header><section class="hero"><p class="kicker">Birthday session · Dec. 15, 2026</p><h1>Birthday Racks</h1><p>One birthday. As many racks as it takes.</p><div class="score" aria-live="polite"><div><strong id="count">3</strong><span>Racks today</span></div><div><strong id="record">1 W / 2 L</strong><span>Today’s record</span></div><div><strong id="rate">33%</strong><span>Win rate</span></div></div><p class="hint"><span id="stamp"></span> · <span id="status">Checking the live tally…</span></p></section><section><h2>Birthday history</h2><p id="career"></p><figure class="trend"><figcaption>Rack wins and losses by year · 2026 in progress</figcaption><div id="year-trend" aria-hidden="true"></div></figure><table aria-label="Results by birthday year"><thead><tr><th scope="col">Year</th><th scope="col">Racks</th><th scope="col">Record</th><th scope="col">Win %</th></tr></thead><tbody id="years"></tbody></table></section><section><h2>By game</h2><table aria-label="All-time results by game"><thead><tr><th scope="col">Game</th><th scope="col">Racks</th><th scope="col">Record</th><th scope="col">Win %</th></tr></thead><tbody id="games"></tbody></table></section><footer>Aggregate results only. No opponent names or individual rack logs.</footer></main><script>const history=[{"year":2022,"wins":21,"losses":19,"games":{"8-ball":{"wins":21,"losses":19}}},{"year":2023,"wins":28,"losses":13,"games":{"8-ball":{"wins":28,"losses":13}}},{"year":2024,"wins":35,"losses":15,"games":{"8-ball":{"wins":35,"losses":15}}},{"year":2025,"wins":31,"losses":29,"games":{"8-ball":{"wins":18,"losses":15},"9-ball":{"wins":5,"losses":9},"Other / unlisted":{"wins":8,"losses":5}}}],seed={"date":"2026-12-15","updatedAt":"2026-12-15T23:00:14.266Z","wins":1,"losses":2,"games":{"8-ball":{"wins":1,"losses":2}}};
+
+.running{margin:14px 0 0;padding:12px;border:1px solid #4f7368;border-radius:12px;background:#10332b;}
+.running svg{display:block;width:100%;height:auto;max-height:230px;overflow:visible}
+.running figcaption{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;color:#d9e7df;font-size:.9rem}
+.running strong:first-child{color:#9ee2bb}.running strong:last-child{color:#ffc28f}
+.running .chart-note{margin:6px 0 0;font-size:.85rem;color:#c7ded2}
+</style><main><header><a href="/">← Fremont Open</a></header><section class="hero"><p class="kicker">Birthday session · Dec. 15, 2026</p><h1>Birthday Racks</h1><p>One birthday. As many racks as it takes.</p><div class="score" aria-live="polite"><div><strong id="count">3</strong><span>Racks today</span></div><div><strong id="record">1 W / 2 L</strong><span>Today’s record</span></div><div><strong id="rate">33%</strong><span>Win rate</span></div></div><p class="hint"><span id="stamp"></span> · <span id="status">Checking the live tally…</span></p></section><section><h2>Today, rack by rack</h2><figure class="running"><figcaption><strong>● Wins</strong><strong>▧ Losses</strong></figcaption><div id="running-chart"></div><p class="chart-note" id="running-note"></p></figure></section><section><h2>Birthday history</h2><p id="career"></p><figure class="trend"><figcaption>Rack wins and losses by year · 2026 in progress</figcaption><div id="year-trend" aria-hidden="true"></div></figure><table aria-label="Results by birthday year"><thead><tr><th scope="col">Year</th><th scope="col">Racks</th><th scope="col">Record</th><th scope="col">Win %</th></tr></thead><tbody id="years"></tbody></table></section><section><h2>By game</h2><table aria-label="All-time results by game"><thead><tr><th scope="col">Game</th><th scope="col">Racks</th><th scope="col">Record</th><th scope="col">Win %</th></tr></thead><tbody id="games"></tbody></table></section><footer>No opponent names, rack times, or individual game details.</footer></main><script>const history=[{"year":2022,"wins":21,"losses":19,"games":{"8-ball":{"wins":21,"losses":19}}},{"year":2023,"wins":28,"losses":13,"games":{"8-ball":{"wins":28,"losses":13}}},{"year":2024,"wins":35,"losses":15,"games":{"8-ball":{"wins":35,"losses":15}}},{"year":2025,"wins":31,"losses":29,"games":{"8-ball":{"wins":18,"losses":15},"9-ball":{"wins":5,"losses":9},"Other / unlisted":{"wins":8,"losses":5}}}],seed={"date":"2026-12-15","updatedAt":"2026-12-16T00:29:22.442Z","wins":5,"losses":5,"games":{"8-ball":{"wins":5,"losses":4},"10-ball":{"wins":0,"losses":1}},"winsByRack":[1,1,1,1,1,2,3,4,5,5]};
 const allowed=['8-ball','9-ball','10-ball','Other / unlisted'];
 const el=id=>document.getElementById(id);
 const pct=(w,l)=>w+l?Math.round(100*w/(w+l))+'%':'—';
 function label(px){return px.wins+' W / '+px.losses+' L'}
 function valid(x){return x?.date===seed.date&&Number.isFinite(Date.parse(x.updatedAt))&&[x.wins,x.losses].every(n=>Number.isSafeInteger(n)&&n>=0)&&x.games&&Object.entries(x.games).every(([k,v])=>allowed.includes(k)&&[v?.wins,v?.losses].every(n=>Number.isSafeInteger(n)&&n>=0))&&['wins','losses'].every(k=>Object.values(x.games).reduce((s,g)=>s+g[k],0)===x[k]);}
+
+function validSeries(x){
+  const s=x.winsByRack;
+  return Array.isArray(s)&&s.length<=500&&s.length===x.wins+x.losses&&(s.at(-1)??0)===x.wins&&
+    s.every((w,i)=>Number.isSafeInteger(w)&&[0,1].includes(w-(s[i-1]??0)));
+}
+let running=seed;
+function renderRunning(x){
+  if(validSeries(x))running=x;
+  const a=[0,...running.winsByRack], n=a.length-1, b=a.map((w,i)=>i-w);
+  const max=Math.max(1,running.wins,running.losses);
+  const px=i=>30+250*i/Math.max(1,n), py=k=>90-70*k/max;
+  const line=s=>s.map((v,i)=>px(i)+','+py(v)).join(' ');
+  const title='Running wins and losses through '+n+' racks: '+label(running);
+  el('running-chart').innerHTML='<svg viewBox="0 0 308 116" role="img" aria-label="'+title+'" xmlns="http://www.w3.org/2000/svg">'+
+    '<path d="M30 20V90H280 M30 '+py(max)+'H280" fill="none" stroke="#52786a"/>'+
+    '<g fill="#d9e7df" font-size="10"><text x="24" y="23" text-anchor="end">'+max+'</text><text x="24" y="94" text-anchor="end">0</text>'+
+    '<text x="30" y="106">0</text><text x="280" y="106" text-anchor="end">Rack '+n+'</text></g>'+
+    '<polyline points="'+line(a)+'" fill="none" stroke="#9ee2bb" stroke-width="3" stroke-linejoin="round"/>'+
+    '<polyline points="'+line(b)+'" fill="none" stroke="#ffc28f" stroke-width="3" stroke-dasharray="4 3" stroke-linejoin="round"/></svg>';
+  el('running-note').textContent=n<x.wins+x.losses?'Chart through rack '+n+'; waiting for the latest rack sequence.':label(running)+' through '+n+' racks';
+}
+
 function render(x){
+  renderRunning(x);
   el('count').textContent=x.wins+x.losses;
   el('record').textContent=label(x);
   el('rate').textContent=pct(x.wins,x.losses);
