@@ -39,11 +39,13 @@ class NoRedirect(HTTPRedirectHandler):
 
 
 class Client:
-    def __init__(self, secret):
+    def __init__(self, secret, used_before=0):
         if not secret:
             raise Stop("Challonge credential unavailable")
         self.secret = secret
-        self.used = 0
+        if not 0 <= used_before < CAP:
+            raise Stop("Invalid prior-request accounting")
+        self.used = used_before
 
     def list(self, resource):
         if resource not in {"participants", "matches", "stations"}:
@@ -120,7 +122,7 @@ def project(participants, matches, stations, timestamp, calls):
         name = a.get("name")
         if pid and isinstance(name, str) and name.strip():
             players[pid] = {"name": name.strip()[:100], "seed": number(a.get("seed"))}
-    by_id, open_matches, pending_count = {}, [], 0
+    by_id, open_matches, pending_matches, match_players, pending_count = {}, [], [], {}, 0
     unresolved = False
     for m in matches:
         a, mid = attrs(m), identifier(m.get("id"))
@@ -137,8 +139,12 @@ def project(participants, matches, stations, timestamp, calls):
         row = {"match": str(a.get("identifier") or mid)[:20], "round": number(a.get("round")),
                "order": number(a.get("suggested_play_order")), "players": pair}
         by_id[mid] = (state, row)
+        match_players[mid] = set(ids) if pair else set()
         if state == "open" and pair:
             open_matches.append((mid, row))
+        elif state == "pending" and pair and row["order"] is not None:
+            # Require-station mode leaves determined queued matches pending.
+            pending_matches.append((mid, row))
     if unresolved:
         raise Inconsistent("Participant roster does not recognize open match")
     table_map = {}
@@ -171,7 +177,13 @@ def project(participants, matches, stations, timestamp, calls):
                 abs(row["round"]) if row["round"] is not None else 10**9,
                 tuple(sorted(p["seed"] if p["seed"] is not None else 10**9 for p in row["players"])),
                 row["match"])
-    ready = [row for mid, row in sorted(open_matches, key=order) if mid not in assigned_ids]
+    occupied = set().union(*(match_players[mid] for mid in assigned_ids))
+    candidates = list(open_matches)
+    # A pre-start bracket can have provisional pairings; don't call them yet.
+    if open_matches or assigned_ids or any(state == "complete" for state, _ in by_id.values()):
+        candidates.extend(pending_matches)
+    ready = [row for mid, row in sorted(candidates, key=order)
+             if mid not in assigned_ids and not (match_players[mid] & occupied)]
     complete = bool(matches) and all(state == "complete" for state, _ in by_id.values())
     # If no match records exist, never pretend registrations have been placed in matches.
     phase = "complete" if complete else ("pre-start" if not matches or (not open_matches and pending_count == len(matches)) else "active")
@@ -191,8 +203,9 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--upload", required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--used-before", type=int, default=0)
     args = parser.parse_args()
-    client = Client(os.environ.get("CHALLONGE_API_KEY"))
+    client = Client(os.environ.get("CHALLONGE_API_KEY"), arg.used_before)
     roster = None
     last = None
     try:

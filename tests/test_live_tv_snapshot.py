@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 import unittest
-from scripts.live_tv_snapshot import project, Stop
+from scripts.live_tv_snapshot import project, Stop, Client
 
 def participant(i, name, seed):
     return {"id":str(i), "attributes":{"name":name,"seed":seed,"misc":"never export"}}
@@ -18,9 +18,24 @@ class TVTests(unittest.TestCase):
     def test_authoritative_table_and_ready(self):
         s=self.get([match(10,1,2,2),match(11,3,4,3),match(12,5,6,1),match(13,7,8,0,state="pending")],stations({2:10}))
         self.assertEqual(s["tables"][1]["match"]["players"][0],{"name":"Player 1","seed":1})
-        self.assertEqual([m["match"] for m in s["ready"]],["M12","M11"])
+        self.assertEqual([m["match"] for m in s["ready"]],["M13","M12","M11"])
         self.assertEqual(s["tables"][0]["status"],"available")
         self.assertNotIn("never export",str(s))
+    def test_station_queue_after_reassignment(self):
+        s=self.get([match(10,1,2,1),match(11,3,4,3,state="pending"),
+                    match(12,5,6,5,state="pending"),match(13,7,8,7),
+                    match(14,3,1,9,state="pending"),match(15,3,99,11,state="pending")],
+                   stations({1:10,3:13}))
+        self.assertEqual([m["match"] for m in s["ready"]],["M11","M12"])
+        self.assertEqual(s["tables"][2]["match"]["match"],"M13")
+    def test_pending_without_start_not_called(self):
+        s=self.get([match(10,1,2,1,state="pending")])
+        self.assertEqual(s["phase"],"pre-start")
+        self.assertEqual(s["ready"],[])
+    def test_resumed_budget(self):
+        self.assertEqual(Client("test", 31).used,31)
+        with self.assertRaises(Stop):
+            Client("test", 60)
     def test_prestart(self):
         self.assertEqual(self.get([])["phase"],"pre-start")
     def test_completed_not_queued(self):
