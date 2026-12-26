@@ -99,10 +99,30 @@ function init(doc, win) {
     });
     el("more").textContent=snapshot.ready.length>PAGE_SIZE?"Showing the next four of "+snapshot.ready.length:"Ready matches ordered by official play order";
   }
+  // Size both names in every card consistently, including long player names.
+  // Only measure visible TV view; mobile keeps the normal wrapping layout.
+  function fitPlayerNames(){
+    for(const panel of [el("combined-view"),el("large-view")]){
+      panel.style.removeProperty("--player-size");
+      if(panel.hidden || !win.matchMedia("(min-width: 751px) and (orientation: landscape)").matches)continue;
+      const rows=[...panel.querySelectorAll(".player")];
+      if(!rows.length)continue;
+      const cards=[...panel.querySelectorAll(".table-card,.next-card,.large-card")];
+      const fits=()=>rows.every(r=>{
+        const n=r.querySelector(".name");
+        return n.scrollWidth<=n.clientWidth+1;
+      }) && cards.every(c=>c.scrollHeight<=c.clientHeight+1);
+      let size=Math.floor(parseFloat(win.getComputedStyle(rows[0]).fontSize));
+      while(size>20 && !fits()){
+        panel.style.setProperty("--player-size",--size+"px");
+      }
+    }
+  }
   function renderView(){
     el("combined-view").hidden=view!=="tables";
     el("large-view").hidden=view!=="next";
     el("view-label").textContent=view==="next"?"UP NEXT":"Tables & up next";
+    fitPlayerNames();
   }
   function renderBanner(){
     const e=eventConfig(snapshot), p=bracketProgress(snapshot);
@@ -132,7 +152,7 @@ function init(doc, win) {
       if(!isValid(data))throw new Error("Invalid snapshot");
       const signature=JSON.stringify([data.tables,data.ready,data.phase]);
       snapshot=data;
-      if(signature!==lastSignature){lastSignature=signature;renderTables();renderQueue();}
+      if(signature!==lastSignature){lastSignature=signature;renderTables();renderQueue();fitPlayerNames();}
     }catch(e){if(!snapshot){el("status").textContent="Waiting for first verified snapshot";el("status").className="status stale";return;}}
     finally{busy=false;}
     setStatus();
@@ -143,6 +163,6 @@ function init(doc, win) {
   doc.addEventListener("fullscreenchange",()=>{full.setAttribute("aria-pressed",String(Boolean(doc.fullscreenElement)));full.textContent=doc.fullscreenElement?"⛶ Exit full screen":"⛶ Full screen";});
   renderView();check();win.setInterval(check,CYCLE);win.setInterval(()=>{if(snapshot)setStatus();},15000);
   if(mode==="cycle")win.setInterval(()=>{view=nextView(mode,view);renderView();},20000);
-  win.addEventListener("online",check);doc.addEventListener("visibilitychange",()=>{if(!doc.hidden)check();});
+  win.addEventListener("resize",fitPlayerNames);win.addEventListener("online",check);doc.addEventListener("visibilitychange",()=>{if(!doc.hidden)check();});
 }
 if(typeof document!=="undefined")init(document,window);
