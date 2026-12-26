@@ -2,11 +2,11 @@
 
 Open `https://fremontopen.com/tv/` on the 4B's TV. The custom storybook display is
 read-only and updates itself; no external iframe or manual refresh. The default `/tv/` display shows four authoritative table assignments and
-the next four open, unassigned, ready matchups on the same screen. Use
+the next four unassigned, determined ready matchups on the same screen. Use
 `/tv/?view=next` for giant four-row matchups only, or `/tv/?view=cycle` to alternate
 the two views every 20 seconds, without reloading. No bracket tree, iframe,
 fake players, invented assignments or additional provider requests.
-Rows remain in official suggested play order (round and seed tie-breakers).
+Rows remain in official suggested play order (round and seed tie-breakers). In require-station mode a determined matchup may be pending; include it only when both participants are known, neither is currently assigned, and the provider supplies a suggested order. Never call a TBD pairing.
 
 ## Dec 26 pilot (requires explicit approval of the quota cap)
 
@@ -25,7 +25,7 @@ workflow run-attempt guard prevent accidental duplicate polling. A full 60
 requests cannot sustain minute-by-minute updates all day: with two reads per
 cycle it covers roughly 2h 20m, less if pagination or roster refreshes consume
 extra calls. Check the actual quota before extending the pilot or restarting
-the collector. If the event is still active after the capped pilot, the page
+the collector. For the single approved recovery, stop and verify the original job, account for its published total plus historical reads and a conservative in-flight reserve, and manually dispatch the recovery with that cumulative count. The nested remote lock permits only one recovery. If the event is still active after the capped pilot, the page
 says STALE and preserves the last verified snapshot; it never pretends it is
 current. If the first snapshot is unavailable it shows waiting, not fake names.
 

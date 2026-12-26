@@ -1,17 +1,20 @@
 name: 4B's December 26 live scoreboard
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/tournament-tv-20261226.yml'
+  workflow_dispatch:
+    inputs:
+      used_before:
+        description: 'Conservative prior API call count including historical refresh and in-flight reserve'
+        type: number
+        required: true
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: tv-collector-20261226
   cancel-in-progress: false
 jobs:
   publish-live-snapshots:
-    if: github.run_attempt == 1
+    if: github.run_attempt == 1 && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
@@ -20,6 +23,22 @@ jobs:
         run: python -m unittest tests/test_live_tv_snapshot.py
       - name: Test TV display behavior
         run: node --test tests/tv_display.test.mjs
+      - name: Verify prior collector stopped and remaining quota
+        env:
+          GH_TOKEN: ${{ github.token }}
+          USED_BEFORE: ${{ inputs.used_before }}
+        run: |
+          set -euo pipefail
+          test "$(gh run view 52007839266 --repo subiki/fremontopen --json status --jq .status)" = completed
+          python - <<'PY'
+          import json, os, urllib.request
+          used = int(os.environ['USED_BEFORE'])
+          with urllib.request.urlopen('https://fremontopen.com/tv/live-4bs8ball122626.json', timeout=15) as response:
+              previous = json.load(response)
+          assert previous['tournament'] == '4bs8ball122626'
+          # Three historical calls plus three possible in-flight attempts.
+          assert previous['calls'] + 6 <= used <= 57
+          PY
       - name: Configure existing DreamHost deployment access
         env:
           SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
@@ -35,9 +54,10 @@ jobs:
           ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts
           # Persistent single-event lock: no automatic duplicate collector or quota reset.
           ssh -i ~/.ssh/id_ed25519 -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 \
-            "$DEPLOY_USER@$DEPLOY_HOST" "test -d '$DEPLOY_WEBROOT/tv' && mkdir '$DEPLOY_WEBROOT/tv/.collector-20261226'"
+            "$DEPLOY_USER@$DEPLOY_HOST" "test -d '$DEPLOY_WEBROOT/tv' && test -d '$DEPLOY_WEBROOT/tv/.collector-20261226' && mkdir '$DEPLOY_WEBROOT/tv/.collector-20261226/resume1'"
       - name: Publish limited read-only tournament data
         env:
+          USED_BEFORE: ${{ inputs.used_before }}
           CHALLONGE_API_KEY: ${{ secrets.CHALLONGE_API_KEY }}
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
@@ -51,4 +71,4 @@ jobs:
             -- "$1" "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_WEBROOT/tv/live-4bs8ball122626.json"
           SH
           chmod 700 "$RUNNER_TEMP/publish-tv"
-          python scripts/live_tv_snapshot.py --upload "$RUNNER_TEMP/publish-tv" --output "$RUNNER_TEMP/live-4bs8ball122626.json"
+          python scripts/live_tv_snapshot.py --upload "$RUNNER_TEMP/publish-tv" --output "$RUNNER_TEMP/live-4bs8ball122626.json" --used-before "$USED_BEFORE"
