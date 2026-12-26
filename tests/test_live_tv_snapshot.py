@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 import unittest
-from scripts.live_tv_snapshot import project, Stop, Client
+from unittest.mock import patch
+from scripts.live_tv_snapshot import project, Stop, Client, main
 
 def participant(i, name, seed):
     return {"id":str(i), "attributes":{"name":name,"seed":seed,"misc":"never export"}}
@@ -37,6 +38,18 @@ class TVTests(unittest.TestCase):
         self.people[1]=participant(2,"A*B",2)
         s=self.get([match(10,1,2,1)],stations({1:10}))
         self.assertEqual([p["name"] for p in s["tables"][0]["match"]["players"]],["Player 1","A*B"])
+    def test_resumed_main_entrypoint_no_network(self):
+        resources={"matches":[match(10,1,2,1,state="complete")],
+                   "participants":self.people,"stations":stations()}
+        with patch("sys.argv",["collector","--upload","offline","--output","offline.json","--used-before","31"]), \
+             patch.dict("os.environ",{"CHALLONGE_API_KEY":"test"}), \
+             patch("scripts.live_tv_snapshot.utcnow",return_value=self.now), \
+             patch.object(Client,"list",side_effect=lambda name:resources[name]), \
+             patch("scripts.live_tv_snapshot.publish") as publish:
+            main()
+        payload=publish.call_args.args[0]
+        self.assertEqual(payload["calls"],31)
+        self.assertEqual(payload["phase"],"complete")
     def test_resumed_budget(self):
         self.assertEqual(Client("test", 31).used,31)
         with self.assertRaises(Stop):

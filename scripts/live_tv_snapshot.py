@@ -207,7 +207,7 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--used-before", type=int, default=0)
     args = parser.parse_args()
-    client = Client(os.environ.get("CHALLONGE_API_KEY"), arg.used_before)
+    client = Client(os.environ.get("CHALLONGE_API_KEY"), args.used_before)
     roster = None
     last = None
     try:

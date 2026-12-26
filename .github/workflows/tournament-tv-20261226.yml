@@ -30,6 +30,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(gh run view 52007839266 --repo subiki/fremontopen --json status --jq .status)" = completed
+          test "$(gh run view 52013394735 --repo subiki/fremontopen --json conclusion --jq .conclusion)" = failure
           python - <<'PY'
           import os
           assert 6 <= int(os.environ['USED_BEFORE']) <= 57
@@ -62,7 +63,7 @@ jobs:
           PY
           # Persistent single-event lock: no automatic duplicate collector or quota reset.
           ssh -i ~/.ssh/id_ed25519 -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 \
-            "$DEPLOY_USER@$DEPLOY_HOST" "test -d '$DEPLOY_WEBROOT/tv' && test -d '$DEPLOY_WEBROOT/tv/.collector-20261226' && mkdir '$DEPLOY_WEBROOT/tv/.collector-20261226/resume1'"
+            "$DEPLOY_USER@$DEPLOY_HOST" "test -d '$DEPLOY_WEBROOT/tv' && test -d '$DEPLOY_WEBROOT/tv/.collector-20261226' && test -d '$DEPLOY_WEBROOT/tv/.collector-20261226/resume1' && mkdir '$DEPLOY_WEBROOT/tv/.collector-20261226/resume2'"
       - name: Publish limited read-only tournament data
         env:
           USED_BEFORE: ${{ inputs.used_before }}
