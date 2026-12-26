@@ -1,0 +1,5 @@
+DirectoryIndex index.html
+AddType text/javascript .mjs
+<IfModule mod_headers.c>
+  Header set Cache-Control "no-cache"
+</IfModule>
