@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {roundLabel,matchLabel,bracketSide,isValid,freshness,nextMatches,readMode,nextView,displayName,eventConfig,bracketProgress,SNAPSHOT,TOURNAMENT} from "../frontend/public/tv/tv.mjs";
+import {roundLabel,matchLabel,bracketSide,matchRace,isValid,freshness,nextMatches,readMode,nextView,displayName,eventConfig,bracketProgress,SNAPSHOT,TOURNAMENT} from "../frontend/public/tv/tv.mjs";
 const data={schema:1,tournament:TOURNAMENT,as_of:"2026-12-26T21:00:00Z",refresh_seconds:300,phase:"active",
 tables:[1,2,3,4].map(i=>({table:"Table "+i,status:"available",match:null})),ready:[]};
 test("only first-party static snapshot",()=>assert.equal(SNAPSHOT,"live-4bs8ball122626.json"));
@@ -36,4 +36,12 @@ test("fire and ice use verified bracket side, never rank or queue position",()=>
  assert.equal(bracketSide(-1),"bracket-b");
  assert.equal(bracketSide(-5),"bracket-b");
  for(const bad of [0,null,undefined,"2",1.5])assert.equal(bracketSide(bad),"");
+});
+
+test("each match has its own side and configured race to win",()=>{
+ const event={ball:9,race_a:4,race_b:3,break_rule:"Loser breaks"};
+ assert.equal(matchRace({round:3},event),"A SIDE · RACE TO 4");
+ assert.equal(matchRace({round:-2},event),"B SIDE · RACE TO 3");
+ assert.equal(matchRace({round:0},event),"SIDE TBD · RACE TBD");
+ assert.equal(matchRace({round:1},{race_a:null}),"A SIDE · RACE TBD");
 });

@@ -17,6 +17,13 @@ export function bracketSide(round) {
   return !Number.isInteger(round) || round===0 ? "" : round>0 ? "bracket-a" : "bracket-b";
 }
 
+export function matchRace(m, event) {
+  const side=bracketSide(m?.round);
+  const race=side==="bracket-a" ? event?.race_a : side==="bracket-b" ? event?.race_b : null;
+  const label=side==="bracket-a" ? "A SIDE" : side==="bracket-b" ? "B SIDE" : "SIDE TBD";
+  return label + " · " + (Number.isInteger(race) && race>0 && race<=99 ? "RACE TO "+race : "RACE TBD");
+}
+
 export function matchLabel(m) {
   const n=m?.order;
   return roundLabel(m?.round) + " • " + (Number.isSafeInteger(n) && n>0 ? "Match #"+n : "Match number unavailable");
@@ -83,14 +90,24 @@ function init(doc, win) {
     n.append(player(m.players[0]),node("span","vs","vs"),player(m.players[1]));
     return n;
   }
-  function meta(m) { return matchLabel(m); }
+  function meta(m, position=null) {
+    const label=node("div","match-meta match-info");
+    const race=node("strong","side-race",matchRace(m,eventConfig(snapshot)));
+    const number=Number.isSafeInteger(m?.order)&&m.order>0 ? "#"+m.order : "#?";
+    const round=Number.isInteger(m?.round)&&m.round!==0 ? "R"+Math.abs(m.round) : "R?";
+    const detail=node("span","match-id",round+" · "+number);
+    detail.setAttribute("aria-label",matchLabel(m));
+    if(position!==null)label.append(node("span","queue-position",position+"."));
+    label.append(race,detail);
+    return label;
+  }
   function renderTables() {
     const out=el("tables");out.replaceChildren(...snapshot.tables.map(t=>{
       const card=node("article","table-card "+t.status+" "+bracketSide(t.match?.round));
       const title=node("div","table-title");
       title.append(node("span","",t.table),node("span","badge",t.status));
       card.append(title);
-      if(t.match)card.append(pair(t.match,"players"),node("div","match-meta",meta(t.match)));
+      if(t.match)card.append(pair(t.match,"players"),meta(t.match));
       else card.append(node("p","empty",t.status==="available"?"Open table":"Waiting for verified match"));
       return card;
     }));
@@ -103,9 +120,9 @@ function init(doc, win) {
     if(!items.length){queue.append(node("p","empty",message));large.append(node("p","large-empty",message));}
     else items.forEach((m,i)=>{
       const card=node("article","next-card "+(i===0?"first":"")+" "+bracketSide(m.round));
-      card.append(node("div","match-meta","#"+(i+1)+" · "+meta(m)),pair(m,"next-pair"));queue.append(card);
+      card.append(meta(m,i+1),pair(m,"next-pair"));queue.append(card);
       const big=node("article","large-card "+(i===0?"first":"")+" "+bracketSide(m.round));
-      const body=node("div","large-main");body.append(node("div","match-meta",meta(m)),pair(m,"large-pair"));
+      const body=node("div","large-main");body.append(meta(m),pair(m,"large-pair"));
       big.append(node("div","large-rank",String(i+1)),body);large.append(big);
     });
     el("more").textContent=snapshot.ready.length>PAGE_SIZE?"Showing the next four of "+snapshot.ready.length:"Ready matches ordered by official play order";
@@ -161,7 +178,7 @@ function init(doc, win) {
       if(!response.ok)throw new Error("No snapshot");
       const data=await response.json();
       if(!isValid(data))throw new Error("Invalid snapshot");
-      const signature=JSON.stringify([data.tables,data.ready,data.phase]);
+      const signature=JSON.stringify([data.tables,data.ready,data.phase,data.event]);
       snapshot=data;
       if(signature!==lastSignature){lastSignature=signature;renderTables();renderQueue();fitPlayerNames();}
     }catch(e){if(!snapshot){el("status").textContent="Waiting for first verified snapshot";el("status").className="status stale";return;}}

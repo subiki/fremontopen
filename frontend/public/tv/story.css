@@ -137,3 +137,19 @@ button{font-size:clamp(15px,1.4vw,26px);padding:8px 12px}
 @keyframes frost-glint{from{opacity:.87;transform:rotate(-2deg)}to{opacity:1;transform:rotate(1deg)}}
 @media(prefers-reduced-motion:reduce){.bracket-a .seed::before,.bracket-b .seed::before{animation:none}}
 @media(min-width:751px) and (orientation:landscape){.bracket-a .player,.bracket-b .player{gap:10px}}
+
+/* Read race and side from the same official round + event configuration as
+   the shared banner. The compact round and match number remain visible. */
+.match-info{display:flex;align-items:baseline;gap:.4em;flex-wrap:wrap}
+.match-info .side-race{font-weight:900;letter-spacing:-.025em;white-space:nowrap;color:var(--ink)}
+.bracket-a .side-race{color:#9d351b}
+.bracket-b .side-race{color:#205d91}
+.match-info .match-id{white-space:nowrap;margin-left:auto;font-weight:900;color:#674936}
+.queue-position{font-weight:900;color:#674936}
+.table-card .match-info{font-size:clamp(15px,1.75vw,31px)}
+.large-card .match-info{font-size:clamp(19px,2.15vw,40px)}
+@media(min-width:751px) and (orientation:landscape){
+  .table-card .match-info{font-size:clamp(15px,min(1.55vw,2.7vh),29px);gap:.25em}
+  .next-card .match-info{font-size:clamp(14px,min(1.55vw,2.45vh),27px);gap:.3em}
+  .large-card .match-info{font-size:clamp(20px,min(2.15vw,3.6vh),40px)}
+}
