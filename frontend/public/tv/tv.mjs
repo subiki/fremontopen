@@ -11,6 +11,13 @@ export function roundLabel(round) {
   return (round < 0 ? "Losers" : "Winners") + " round " + Math.abs(round);
 }
 
+// The official station queue displays suggested_play_order as its numeric
+// match number. The snapshot already contains that field as order.
+export function matchLabel(m) {
+  const n=m?.order;
+  return roundLabel(m?.round) + " • " + (Number.isSafeInteger(n) && n>0 ? "Match #"+n : "Match number unavailable");
+}
+
 export function isValid(data) {
   const pair = row => row && Array.isArray(row.players) && row.players.length === 2 &&
     row.players.every(p => p && typeof p.name === "string" && p.name.trim().length > 0);
@@ -72,7 +79,7 @@ function init(doc, win) {
     n.append(player(m.players[0]),node("span","vs","vs"),player(m.players[1]));
     return n;
   }
-  function meta(m) { return roundLabel(m.round) + " • Match " + m.match; }
+  function meta(m) { return matchLabel(m); }
   function renderTables() {
     const out=el("tables");out.replaceChildren(...snapshot.tables.map(t=>{
       const card=node("article","table-card "+t.status);

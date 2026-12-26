@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {roundLabel,isValid,freshness,nextMatches,readMode,nextView,displayName,eventConfig,bracketProgress,SNAPSHOT,TOURNAMENT} from "../frontend/public/tv/tv.mjs";
+import {roundLabel,matchLabel,isValid,freshness,nextMatches,readMode,nextView,displayName,eventConfig,bracketProgress,SNAPSHOT,TOURNAMENT} from "../frontend/public/tv/tv.mjs";
 const data={schema:1,tournament:TOURNAMENT,as_of:"2026-12-26T21:00:00Z",refresh_seconds:300,phase:"active",
 tables:[1,2,3,4].map(i=>({table:"Table "+i,status:"available",match:null})),ready:[]};
 test("only first-party static snapshot",()=>assert.equal(SNAPSHOT,"live-4bs8ball122626.json"));
@@ -22,3 +22,10 @@ test("player badge uses live rank, not seed",()=>{const js=readFileSync(new URL(
 
 test("9-ball event controls ball and race",()=>{const e={ball:9,race_a:3,race_b:2,break_rule:"Loser breaks"};assert.deepEqual(eventConfig({event:e}),e);assert.equal(eventConfig({}).ball,8);});
 test("progress counts completed matches safely",()=>{assert.deepEqual(bracketProgress({progress:{completed:7,total:29}}),{percent:24,completed:7,total:29});assert.equal(bracketProgress({progress:{completed:30,total:29}}),null);assert.equal(bracketProgress({}),null);});
+
+test("numeric match number matches official station play order, not bracket letter",()=>{
+ assert.equal(matchLabel({match:"M",round:3,order:22}),"Winners round 3 • Match #22");
+ assert.equal(matchLabel({match:"X",round:-3,order:20}),"Losers round 3 • Match #20");
+ assert.equal(matchLabel({match:"V",round:-2,order:16}),"Losers round 2 • Match #16");
+ assert.equal(matchLabel({match:"M",round:3,order:null}),"Winners round 3 • Match number unavailable");
+});
