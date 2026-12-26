@@ -30,16 +30,13 @@ export function freshness(data, now=Date.now()) {
   return age > Math.max(60, Number(data.refresh_seconds || 300)+90) ? "Stale" : "Updated";
 }
 
-export function queuePage(ready, page) {
-  const count = Math.max(1,Math.ceil(ready.length/PAGE_SIZE));
-  const normalized = ((page % count) + count) % count;
-  return {items:ready.slice(normalized*PAGE_SIZE,(normalized+1)*PAGE_SIZE),page:normalized,count};
+export function nextMatches(ready) {
+  return ready.slice(0,PAGE_SIZE);
 }
 
 function init(doc, win) {
   const el = id => doc.getElementById(id);
   let snapshot = null;
-  let page = 0;
   let busy = false;
   let lastSignature = "";
   const node = (tag, cls, value) => {
@@ -57,28 +54,17 @@ function init(doc, win) {
     return n;
   }
   function meta(m) { return roundLabel(m.round) + " • Match " + m.match; }
-  function renderTables() {
-    const out=el("tables");out.replaceChildren(...snapshot.tables.map(t=>{
-      const card=node("article","table-card "+t.status);
-      const title=node("div","table-title");
-      title.append(node("span","",t.table),node("span","badge",t.status));
-      card.append(title);
-      if(t.match)card.append(pair(t.match,"players"),node("div","match-meta",meta(t.match)));
-      else card.append(node("p","empty",t.status==="available"?"Open table":"Waiting for verified match"));
-      return card;
-    }));
-  }
   function renderQueue() {
-    const p=queuePage(snapshot.ready,page);page=p.page;
-    el("queue-count").textContent=snapshot.ready.length?"("+snapshot.ready.length+")":"";
+    const items=nextMatches(snapshot.ready);
     const queue=el("queue");queue.replaceChildren();
-    if(!p.items.length)queue.append(node("p","empty",snapshot.phase==="pre-start"?"Waiting for tournament start":snapshot.phase==="complete"?"Tournament complete":"No unassigned ready matches"));
-    else p.items.forEach((m,i)=>{
-      const card=node("article","next-card "+(p.page===0&&i===0?"first":""));
-      card.append(node("div","match-meta","#"+(p.page*PAGE_SIZE+i+1)+" · "+meta(m)),pair(m,"next-pair"));
+    if(!items.length)queue.append(node("p","empty",snapshot.phase==="pre-start"?"Waiting for tournament start":snapshot.phase==="complete"?"Tournament complete":"No matches ready yet"));
+    else items.forEach((m,i)=>{
+      const card=node("article","match-card "+(i===0?"first":""));
+      const body=node("div","match-main");
+      body.append(node("div","meta",meta(m)),pair(m,"pair"));
+      card.append(node("div","rank",String(i+1)),body);
       queue.append(card);
     });
-    el("more").textContent=p.count>1?"Page "+(p.page+1)+" of "+p.count+" · rotates automatically":"Ready matches ordered by official play order; table assigned by Challonge";
   }
   function setStatus() {
     const status=el("status");
@@ -94,9 +80,9 @@ function init(doc, win) {
       if(!response.ok)throw new Error("No snapshot");
       const data=await response.json();
       if(!isValid(data))throw new Error("Invalid snapshot");
-      const signature=JSON.stringify([data.tables,data.ready,data.phase]);
+      const signature=JSON.stringify([nextMatches(data.ready),data.phase]);
       snapshot=data;
-      if(signature!==lastSignature){lastSignature=signature;page=0;renderTables();renderQueue();}
+      if(signature!==lastSignature){lastSignature=signature;renderQueue();}
     }catch(e){if(!snapshot){el("status").textContent="Waiting for first verified snapshot";el("status").className="status stale";return;}}
     finally{busy=false;}
     setStatus();
@@ -105,7 +91,7 @@ function init(doc, win) {
   if(!doc.fullscreenEnabled)full.hidden=true;
   full.addEventListener("click",async()=>{try{if(doc.fullscreenElement)await doc.exitFullscreen();else await doc.documentElement.requestFullscreen();}catch{full.textContent="Use browser full screen";}});
   doc.addEventListener("fullscreenchange",()=>{full.setAttribute("aria-pressed",String(Boolean(doc.fullscreenElement)));full.textContent=doc.fullscreenElement?"⛶ Exit full screen":"⛶ Full screen";});
-  check();win.setInterval(check,CYCLE);win.setInterval(()=>{if(snapshot){if(snapshot.ready.length>PAGE_SIZE){page++;renderQueue();}setStatus();}},15000);
+  check();win.setInterval(check,CYCLE);win.setInterval(()=>{if(snapshot)setStatus();},15000);
   win.addEventListener("online",check);doc.addEventListener("visibilitychange",()=>{if(!doc.hidden)check();});
 }
 if(typeof document!=="undefined")init(document,window);

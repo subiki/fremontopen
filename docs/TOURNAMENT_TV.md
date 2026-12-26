@@ -1,13 +1,13 @@
 # Fremont Open tournament TV
 
 Open `https://fremontopen.com/tv/` on the 4B's TV. The custom storybook display is
-read-only and updates itself; no external iframe or manual refresh. Four cards
-show only the actual station assignments. Each match displays player names,
-seeds, bracket round and match identifier. The adjacent ready queue contains
-only open matches with two known participants, ordered by official suggested
-play order with round and seed tie-breakers. The queue rotates automatically
-without resetting as unchanged snapshots arrive. Do not assume an unassigned
-match is scheduled for a specific table. No fake data is displayed.
+read-only and updates itself; no external iframe or manual refresh. Only the top four open, unassigned, ready matches appear in giant storybook
+rows, ordered by official suggested play order (round and seed tie-breakers).
+No carousel, secondary panels, bracket tree, or iframe. Each row shows
+both names, seed and bracket round. Refreshes automatically, and the first
+four advance when the shared collector publishes results. Never invent
+an upcoming matchup or assign an unassigned match to a specific table.
+No fake data is displayed.
 
 ## Dec 26 pilot (requires explicit approval of the quota cap)
 
