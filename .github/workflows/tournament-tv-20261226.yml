@@ -30,11 +30,11 @@ jobs:
         run: |
           set -euo pipefail
           test "$(gh run view 52007839266 --repo subiki/fremontopen --json status --jq .status)" = completed
-          test "$(gh run view 52018573409 --repo subiki/fremontopen --json headSha --jq .headSha)" = 6f0f383cf8d05651a374d1f55ab878ff0e44ce44
-          test "$(gh run view 52018573409 --repo subiki/fremontopen --json status --jq .status)" = completed
+          test "$(gh run view 52022299811 --repo subiki/fremontopen --json headSha --jq .headSha)" = d8915b3d5f95f4c5a294a1a90e9c5fb904b1fc16
+          test "$(gh run view 52022299811 --repo subiki/fremontopen --json status --jq .status)" = completed
           python - <<'PY'
           import os
-          assert 63 <= int(os.environ['USED_BEFORE']) <= 647
+          assert 204 <= int(os.environ['USED_BEFORE']) <= 647
           PY
       - name: Configure existing DreamHost deployment access
         env:
@@ -60,13 +60,13 @@ jobs:
           previous = json.loads((Path(os.environ["RUNNER_TEMP"]) / "previous-tv.json").read_text())
           assert previous["tournament"] == "4bs8ball122626"
           # Prior snapshot already includes all historical reserve. Add a new in-flight reserve.
-          assert 63 <= previous["calls"]
+          assert 163 <= previous["calls"]
           assert previous["calls"] + 3 <= int(os.environ["USED_BEFORE"]) <= 647
           assert previous["refresh_seconds"] == 60
           PY
           # Persistent single-event lock: no automatic duplicate collector or quota reset.
           ssh -i ~/.ssh/id_ed25519 -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 \
-            "$DEPLOY_USER@$DEPLOY_HOST" "test -d '$DEPLOY_WEBROOT/tv' && test -d '$DEPLOY_WEBROOT/tv/.collector-20261226' && test -d '$DEPLOY_WEBROOT/tv/.collector-20261226/resume1' && test -d '$DEPLOY_WEBROOT/tv/.collector-20261226/resume2' && test -d '$DEPLOY_WEBROOT/tv/.collector-20261226/one-minute' && mkdir '$DEPLOY_WEBROOT/tv/.collector-20261226/progress-banner'"
+            "$DEPLOY_USER@$DEPLOY_HOST" "test -d '$DEPLOY_WEBROOT/tv' && test -d '$DEPLOY_WEBROOT/tv/.collector-20261226' && test -d '$DEPLOY_WEBROOT/tv/.collector-20261226/resume1' && test -d '$DEPLOY_WEBROOT/tv/.collector-20261226/resume2' && test -d '$DEPLOY_WEBROOT/tv/.collector-20261226/one-minute' && test -d '$DEPLOY_WEBROOT/tv/.collector-20261226/progress-banner' && mkdir '$DEPLOY_WEBROOT/tv/.collector-20261226/station-recovery'"
       - name: Publish limited read-only tournament data
         env:
           USED_BEFORE: ${{ inputs.used_before }}
@@ -79,7 +79,7 @@ jobs:
           cat > "$RUNNER_TEMP/publish-tv" <<'SH'
           #!/usr/bin/env bash
           set -euo pipefail
-          rsync -a -e "ssh -i $HOME/.ssh/id_ed25519 -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15" \
+          rsync -a --timeout=30 -e "ssh -i $HOME/.ssh/id_ed25519 -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15" \
             -- "$1" "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_WEBROOT/tv/live-4bs8ball122626.json"
           SH
           chmod 700 "$RUNNER_TEMP/publish-tv"

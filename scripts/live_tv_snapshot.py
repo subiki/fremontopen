@@ -177,8 +177,6 @@ def project(participants, matches, stations, timestamp, calls):
     for s in stations:
         a = attrs(s)
         name = a.get("name")
-        if name not in TABLES:
-            continue
         if name in table_map:
             raise Inconsistent("Duplicate station assignment")
         mid = identifier(a.get("match_id"))
@@ -189,11 +187,19 @@ def project(participants, matches, stations, timestamp, calls):
             state, row = by_id.get(mid, (None, None))
             if row is None:
                 raise Inconsistent("Station refers to an unknown match")
+        # Unknown or renamed stations are not displayed, but their matches
+        # remain assigned and must not be called again from the ready queue.
+        if name not in TABLES:
+            continue
+        if mid:
             table_map[name] = {"table": name, "status": "assigned" if state == "open" and row["players"] else "waiting", "match": row if state == "open" and row["players"] else None}
         else:
             table_map[name] = {"table": name, "status": "available", "match": None}
-    if set(table_map) != set(TABLES):
-        raise Inconsistent("Expected all four configured tables")
+    # A table may be taken out of service as the bracket winds down.
+    # Do not invent an available station or freeze all other tables.
+    for name in TABLES:
+        if name not in table_map:
+            table_map[name] = {"table": name, "status": "waiting", "match": None, "reason": "not_listed"}
     def order(item):
         _, row = item
         # Suggested order is the provider's bracket scheduler. Use bracket round
