@@ -115,3 +115,41 @@ button{font-size:clamp(15px,1.4vw,26px);padding:8px 12px}
   .table-card .name,.large-card .name{white-space:normal;overflow-wrap:break-word}
   .table-card .player,.large-card .player{align-items:flex-start}
 }
+
+/* Storybook bracket elements: colored paper borders and illustrated rank
+   bubbles. The existing round label tells the side without relying on color. */
+.bracket-a{border-color:#b93f27;box-shadow:inset 0 0 0 1px #ffc36b,3px 4px 0 #8c3426}
+.bracket-b{border-color:#267caf;box-shadow:inset 0 0 0 1px #b6e9ff,3px 4px 0 #294c79}
+.bracket-a .seed,.bracket-b .seed{
+  position:relative;isolation:isolate;
+  border-width:2px;box-shadow:0 0 3px 1px var(--ring-glow);
+  background:var(--rank-fill);border-color:var(--rank-stroke);
+}
+.bracket-a{--rank-fill:#ffe5a4;--rank-stroke:#9d351b;--ring-glow:#ff922f;--ring-art:url("fire-ring.svg")}
+.bracket-b{--rank-fill:#e5faff;--rank-stroke:#205d91;--ring-glow:#72c7f3;--ring-art:url("ice-ring.svg")}
+.bracket-a .seed::before,.bracket-b .seed::before{
+  content:"";position:absolute;inset:-6px;z-index:-1;pointer-events:none;
+  background:var(--ring-art) center/contain no-repeat;
+}
+.bracket-a .seed::before{animation:ember-sway 2.3s ease-in-out infinite alternate}
+.bracket-b .seed::before{animation:frost-glint 4.2s ease-in-out infinite alternate}
+@keyframes ember-sway{from{transform:rotate(-4deg) scale(.96)}to{transform:rotate(3deg) scale(1.05)}}
+@keyframes frost-glint{from{opacity:.87;transform:rotate(-2deg)}to{opacity:1;transform:rotate(1deg)}}
+@media(prefers-reduced-motion:reduce){.bracket-a .seed::before,.bracket-b .seed::before{animation:none}}
+@media(min-width:751px) and (orientation:landscape){.bracket-a .player,.bracket-b .player{gap:10px}}
+
+/* Read race and side from the same official round + event configuration as
+   the shared banner. The compact round and match number remain visible. */
+.match-info{display:flex;align-items:baseline;gap:.4em;flex-wrap:wrap}
+.match-info .side-race{font-weight:900;letter-spacing:-.025em;white-space:nowrap;color:var(--ink)}
+.bracket-a .side-race{color:#9d351b}
+.bracket-b .side-race{color:#205d91}
+.match-info .match-id{white-space:nowrap;margin-left:auto;font-weight:900;color:#674936}
+.queue-position{font-weight:900;color:#674936}
+.table-card .match-info{font-size:clamp(15px,1.75vw,31px)}
+.large-card .match-info{font-size:clamp(19px,2.15vw,40px)}
+@media(min-width:751px) and (orientation:landscape){
+  .table-card .match-info{font-size:clamp(15px,min(1.55vw,2.7vh),29px);gap:.25em}
+  .next-card .match-info{font-size:clamp(14px,min(1.55vw,2.45vh),27px);gap:.3em}
+  .large-card .match-info{font-size:clamp(20px,min(2.15vw,3.6vh),40px)}
+}

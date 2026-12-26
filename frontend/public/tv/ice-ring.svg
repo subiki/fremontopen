@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+ <defs>
+  <linearGradient id="ice" x2=".3" y2="1"><stop stop-color="#f4ffff"/><stop offset=".38" stop-color="#a5efff"/><stop offset=".78" stop-color="#3fb7e5"/><stop offset="1" stop-color="#4975c8"/></linearGradient>
+ </defs>
+ <path fill="url(#ice)" stroke="#226aaf" stroke-width="2" stroke-linejoin="round" fill-rule="evenodd" d="M49 3 L59 13 73 8 77 23 93 22 88 36 98 45 91 59 97 75 81 73 84 95 69 84 60 99 53 85 41 97 35 84 20 93 22 74 7 77 12 59 2 50 12 39 5 25 22 25 27 9 41 15 Z M50 19 A31 31 0 1 0 50 81 A31 31 0 1 0 50 19 Z"/>
+ <path fill="#fff" opacity=".88" d="M49 5 L52 23 46 21 Z M73 12 L69 26 65 22 Z M89 26 L76 37 80 29 Z M96 47 L79 49 81 43 Z M83 94 L74 73 80 77 Z M59 97 L55 77 61 80 Z M37 94 L38 79 44 79 Z M20 90 L28 72 31 77 Z M7 73 L18 61 19 68 Z M9 28 L24 33 19 38 Z"/>
+</svg>
