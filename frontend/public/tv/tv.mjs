@@ -32,6 +32,16 @@ export function freshness(data, now=Date.now()) {
 
 export function displayName(name) { return name.replace(/\s*\*+\s*$/, "").trim() || "Unknown player"; }
 
+export function eventConfig(data) {
+  const e=data?.event;
+  if(e && [8,9].includes(e.ball) && [e.race_a,e.race_b].every(n=>Number.isInteger(n)&&n>0&&n<=99) && typeof e.break_rule==="string" && e.break_rule.length<=50) return e;
+  return {ball:8,race_a:2,race_b:2,break_rule:"Loser breaks"};
+}
+export function bracketProgress(data) {
+  const p=data?.progress;
+  if(!p || !Number.isInteger(p.completed) || !Number.isInteger(p.total) || p.total<=0 || p.completed<0 || p.completed>p.total) return null;
+  return {percent:Math.round(100*p.completed/p.total),completed:p.completed,total:p.total};
+}
 export function nextMatches(ready) { return ready.slice(0,PAGE_SIZE); }
 export function readMode(search) {
   const value = new URLSearchParams(search).get("view");
@@ -89,12 +99,44 @@ function init(doc, win) {
     });
     el("more").textContent=snapshot.ready.length>PAGE_SIZE?"Showing the next four of "+snapshot.ready.length:"Ready matches ordered by official play order";
   }
+  // Size both names in every card consistently, including long player names.
+  // Only measure visible TV view; mobile keeps the normal wrapping layout.
+  function fitPlayerNames(){
+    for(const panel of [el("combined-view"),el("large-view")]){
+      panel.style.removeProperty("--player-size");
+      if(panel.hidden || !win.matchMedia("(min-width: 751px) and (orientation: landscape)").matches)continue;
+      const rows=[...panel.querySelectorAll(".player")];
+      if(!rows.length)continue;
+      const cards=[...panel.querySelectorAll(".table-card,.next-card,.large-card")];
+      const fits=()=>rows.every(r=>{
+        const n=r.querySelector(".name");
+        return n.scrollWidth<=n.clientWidth+1;
+      }) && cards.every(c=>c.scrollHeight<=c.clientHeight+1);
+      let size=Math.floor(parseFloat(win.getComputedStyle(rows[0]).fontSize));
+      while(size>20 && !fits()){
+        panel.style.setProperty("--player-size",--size+"px");
+      }
+    }
+  }
   function renderView(){
     el("combined-view").hidden=view!=="tables";
     el("large-view").hidden=view!=="next";
-    el("heading").textContent=view==="next"?"UP NEXT:":"Who's up?";
+    el("view-label").textContent=view==="next"?"UP NEXT":"Tables & up next";
+    fitPlayerNames();
+  }
+  function renderBanner(){
+    const e=eventConfig(snapshot), p=bracketProgress(snapshot);
+    el("heading").textContent=e.ball+"-BALL";
+    el("ball-number").textContent=e.ball;
+    el("game-ball").classList.toggle("nine",e.ball===9);
+    el("race-title").textContent="RACE "+e.race_a+"\u2013"+e.race_b;
+    el("race-rules").textContent="A side "+e.race_a+" \u2022 B side "+e.race_b+" \u2022 "+e.break_rule;
+    const bar=el("bracket-progress");
+    if(!p){bar.removeAttribute("value");el("progress-label").textContent="Tournament progress";el("progress-percent").textContent="--%";}
+    else{bar.value=p.percent;el("progress-label").textContent="Bracket progress: "+p.completed+"/"+p.total+" matches";el("progress-percent").textContent=p.percent+"%";}
   }
   function setStatus() {
+    renderBanner();
     const status=el("status");
     const label=freshness(snapshot);
     status.textContent=label==="Stale"?"STALE – check tournament":label;
@@ -110,7 +152,7 @@ function init(doc, win) {
       if(!isValid(data))throw new Error("Invalid snapshot");
       const signature=JSON.stringify([data.tables,data.ready,data.phase]);
       snapshot=data;
-      if(signature!==lastSignature){lastSignature=signature;renderTables();renderQueue();}
+      if(signature!==lastSignature){lastSignature=signature;renderTables();renderQueue();fitPlayerNames();}
     }catch(e){if(!snapshot){el("status").textContent="Waiting for first verified snapshot";el("status").className="status stale";return;}}
     finally{busy=false;}
     setStatus();
@@ -121,6 +163,6 @@ function init(doc, win) {
   doc.addEventListener("fullscreenchange",()=>{full.setAttribute("aria-pressed",String(Boolean(doc.fullscreenElement)));full.textContent=doc.fullscreenElement?"⛶ Exit full screen":"⛶ Full screen";});
   renderView();check();win.setInterval(check,CYCLE);win.setInterval(()=>{if(snapshot)setStatus();},15000);
   if(mode==="cycle")win.setInterval(()=>{view=nextView(mode,view);renderView();},20000);
-  win.addEventListener("online",check);doc.addEventListener("visibilitychange",()=>{if(!doc.hidden)check();});
+  win.addEventListener("resize",fitPlayerNames);win.addEventListener("online",check);doc.addEventListener("visibilitychange",()=>{if(!doc.hidden)check();});
 }
 if(typeof document!=="undefined")init(document,window);

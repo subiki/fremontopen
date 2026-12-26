@@ -77,6 +77,10 @@ class TVTests(unittest.TestCase):
             with self.assertRaises(Stop):
                 client.list("stations")
             self.assertEqual(opener.call_count,1)
+    def test_progress_and_event_metadata(self):
+        s=self.get([match(10,1,2,1,state="complete"),match(11,3,4,2)])
+        self.assertEqual(s["progress"],{"completed":1,"total":2})
+        self.assertEqual(s["event"],{"ball":8,"race_a":2,"race_b":2,"break_rule":"Loser breaks"})
     def test_prestart(self):
         self.assertEqual(self.get([])["phase"],"pre-start")
     def test_completed_not_queued(self):

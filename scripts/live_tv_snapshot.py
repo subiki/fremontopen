@@ -19,6 +19,7 @@ START = dt.datetime(2026, 12, 26, 20, 45, tzinfo=dt.timezone.utc)
 CAP = 650
 INTERVAL = 60
 TABLES = [f"Table {i}" for i in range(1, 5)]
+EVENT = {"ball": 8, "race_a": 2, "race_b": 2, "break_rule": "Loser breaks"}
 
 
 def utcnow():
@@ -211,7 +212,10 @@ def project(participants, matches, stations, timestamp, calls):
     complete = bool(matches) and all(state == "complete" for state, _ in by_id.values())
     # If no match records exist, never pretend registrations have been placed in matches.
     phase = "complete" if complete else ("pre-start" if not matches or (not open_matches and pending_count == len(matches)) else "active")
-    return {"schema": 1, "tournament": SLUG, "as_of": timestamp.isoformat(), "calls": calls,
+    completed = sum(state == "complete" for state, _ in by_id.values())
+    return {"schema": 1, "tournament": SLUG, "event": dict(EVENT),
+            "progress": {"completed": completed, "total": len(matches)},
+            "as_of": timestamp.isoformat(), "calls": calls,
             "refresh_seconds": INTERVAL, "phase": phase, "tables": [table_map[name] for name in TABLES],
             "ready": ready, "pending_count": pending_count, "participant_count": len(players)}
 

@@ -7,15 +7,16 @@
   <meta name="theme-color" content="#399f99">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; frame-src 'none'; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>4B’s • Tournament TV</title>
-  <link rel="stylesheet" href="story.css?v=2">
-  <script type="module" src="tv.mjs?v=3"></script>
+  <link rel="stylesheet" href="story.css?v=5">
+  <script type="module" src="tv.mjs?v=5"></script>
 </head>
 <body>
   <main class="board">
     <header class="banner">
-      <div class="brand"><div class="ball" aria-hidden="true"><span>8</span></div><div><p class="eyebrow">Fremont Open • 4B’s Tavern</p><h1 id="heading">Who’s up?</h1></div></div>
-      <div class="event"><strong class="race">RACE 2&ndash;2</strong><span class="race-rules">A side 2 &bull; B side 2 &bull; Loser breaks</span></div>
-      <button class="full" id="fullscreen" type="button" aria-pressed="false">⛶ Full screen</button>
+      <div class="brand"><div class="ball" id="game-ball" aria-hidden="true"><span id="ball-number">8</span></div><div><p class="eyebrow">Fremont Open &bull; 4B's Tavern &bull; <span id="view-label">Tables &amp; up next</span></p><h1 id="heading">8-BALL</h1></div></div>
+      <div class="event"><strong class="race" id="race-title">RACE 2&ndash;2</strong><span class="race-rules" id="race-rules">A side 2 &bull; B side 2 &bull; Loser breaks</span></div>
+      <button class="full" id="fullscreen" type="button" aria-pressed="false">Full screen</button>
+      <div class="progress-row"><strong id="progress-label">Tournament progress</strong><progress id="bracket-progress" max="100" aria-label="Bracket completion"></progress><strong id="progress-percent">--%</strong></div>
     </header>
     <div class="main-grid" id="combined-view">
       <section class="section" aria-labelledby="tables-heading">
