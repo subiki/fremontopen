@@ -121,7 +121,9 @@ def project(participants, matches, stations, timestamp, calls):
         a, pid = attrs(p), identifier(p.get("id"))
         name = a.get("name")
         if pid and isinstance(name, str) and name.strip():
-            players[pid] = {"name": name.strip()[:100], "seed": number(a.get("seed"))}
+            display_name = name.strip().rstrip("*").strip()
+            if display_name:
+                players[pid] = {"name": display_name[:100], "seed": number(a.get("seed"))}
     by_id, open_matches, pending_matches, match_players, pending_count = {}, [], [], {}, 0
     unresolved = False
     for m in matches:

@@ -31,16 +31,12 @@ jobs:
           set -euo pipefail
           test "$(gh run view 52007839266 --repo subiki/fremontopen --json status --jq .status)" = completed
           python - <<'PY'
-          import json, os, urllib.request
-          used = int(os.environ['USED_BEFORE'])
-          with urllib.request.urlopen('https://fremontopen.com/tv/live-4bs8ball122626.json', timeout=15) as response:
-              previous = json.load(response)
-          assert previous['tournament'] == '4bs8ball122626'
-          # Three historical calls plus three possible in-flight attempts.
-          assert previous['calls'] + 6 <= used <= 57
+          import os
+          assert 6 <= int(os.environ['USED_BEFORE']) <= 57
           PY
       - name: Configure existing DreamHost deployment access
         env:
+          USED_BEFORE: ${{ inputs.used_before }}
           SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
@@ -52,6 +48,18 @@ jobs:
           printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
           ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts
+          # Read the authoritative serving file through existing deployment SSH.
+          # Public HTTP from hosted runners can time out; no additional provider read.
+          ssh -i ~/.ssh/id_ed25519 -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 \
+            "$DEPLOY_USER@$DEPLOY_HOST" "cat '$DEPLOY_WEBROOT/tv/live-4bs8ball122626.json'" > "$RUNNER_TEMP/previous-tv.json"
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          previous = json.loads((Path(os.environ["RUNNER_TEMP"]) / "previous-tv.json").read_text())
+          assert previous["tournament"] == "4bs8ball122626"
+          # Include three historical reads and three possible in-flight attempts.
+          assert previous["calls"] + 6 <= int(os.environ["USED_BEFORE"]) <= 57
+          PY
           # Persistent single-event lock: no automatic duplicate collector or quota reset.
           ssh -i ~/.ssh/id_ed25519 -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 \
             "$DEPLOY_USER@$DEPLOY_HOST" "test -d '$DEPLOY_WEBROOT/tv' && test -d '$DEPLOY_WEBROOT/tv/.collector-20261226' && mkdir '$DEPLOY_WEBROOT/tv/.collector-20261226/resume1'"
