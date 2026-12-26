@@ -53,7 +53,7 @@ function init(doc, win) {
   };
   function player(p) {
     const n=node("div","player");
-    if(Number.isInteger(p.seed) && p.seed>0)n.append(node("span","seed",String(p.seed)));
+    if(Number.isInteger(p.rank) && p.rank>0){const badge=node("span","seed",String(p.rank));badge.setAttribute("aria-label","Current rank "+p.rank);n.append(badge);}
     n.append(node("span","name",displayName(p.name)));
     return n;
   }

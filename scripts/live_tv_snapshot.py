@@ -16,8 +16,8 @@ SLUG = "4bs8ball122626"
 BASE = "https://api.challonge.com/v2.1/tournaments/" + SLUG
 END = dt.datetime(2026, 12, 27, 3, 0, tzinfo=dt.timezone.utc)  # 7 PM PT
 START = dt.datetime(2026, 12, 26, 20, 45, tzinfo=dt.timezone.utc)
-CAP = 60
-INTERVAL = 300
+CAP = 650
+INTERVAL = 60
 TABLES = [f"Table {i}" for i in range(1, 5)]
 
 
@@ -115,6 +115,26 @@ def player_id(record, side):
     return identifier(a.get(side + "_id"))
 
 
+def live_ranks(players, matches):
+    # Live provisional competition ranks (1, 1, 3). In double elimination,
+    # fewer losses comes first, then more verified wins; never use seeds.
+    records = {pid: [0, 0] for pid in players}  # wins, losses
+    for m in matches:
+        if attrs(m).get("state") != "complete":
+            continue
+        ids = [player_id(m, "player1"), player_id(m, "player2")]
+        if not all(ids) or ids[0] == ids[1]:
+            continue  # bye or not a real two-player result
+        winner = identifier(attrs(m).get("winner_id")) or player_id(m, "winner")
+        if winner not in ids or not all(pid in records for pid in ids):
+            return {}  # missing result: suppress ranks rather than invent them
+        loser = ids[1] if winner == ids[0] else ids[0]
+        records[winner][0] += 1
+        records[loser][1] += 1
+    keys = {pid: (r[1], -r[0]) for pid, r in records.items()}
+    return {pid: 1 + sum(other < key for other in keys.values()) for pid, key in keys.items()}
+
+
 def project(participants, matches, stations, timestamp, calls):
     players = {}
     for p in participants:
@@ -124,6 +144,8 @@ def project(participants, matches, stations, timestamp, calls):
             display_name = name.strip().rstrip("*").strip()
             if display_name:
                 players[pid] = {"name": display_name[:100], "seed": number(a.get("seed"))}
+    for pid, rank in live_ranks(players, matches).items():
+        players[pid]["rank"] = rank
     by_id, open_matches, pending_matches, match_players, pending_count = {}, [], [], {}, 0
     unresolved = False
     for m in matches:

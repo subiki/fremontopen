@@ -17,3 +17,5 @@ test("view modes selected once and cycle alternates without fetch or navigation"
 test("strip trailing payment marks only",()=>{assert.equal(displayName("Jason Lambert*"),"Jason Lambert");assert.equal(displayName("Player ** "),"Player");assert.equal(displayName("A*B"),"A*B");assert.equal(displayName("Eric Horne"),"Eric Horne");});
 
 test("race rules in shared TV header",()=>{const html=readFileSync(new URL("../frontend/public/tv/index.html",import.meta.url),"utf8");assert.ok(html.includes("RACE 2&ndash;2"));assert.ok(html.includes("A side 2 &bull; B side 2 &bull; Loser breaks"));});
+
+test("player badge uses live rank, not seed",()=>{const js=readFileSync(new URL("../frontend/public/tv/tv.mjs",import.meta.url),"utf8");assert.ok(js.includes("String(p.rank)"));assert.ok(!js.includes("String(p.seed)"));});
