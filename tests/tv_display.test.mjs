@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {roundLabel,isValid,freshness,nextMatches,SNAPSHOT,TOURNAMENT} from "../frontend/public/tv/tv.mjs";
+import {roundLabel,isValid,freshness,nextMatches,readMode,nextView,SNAPSHOT,TOURNAMENT} from "../frontend/public/tv/tv.mjs";
 const data={schema:1,tournament:TOURNAMENT,as_of:"2026-12-26T21:00:00Z",refresh_seconds:300,phase:"active",
 tables:[1,2,3,4].map(i=>({table:"Table "+i,status:"available",match:null})),ready:[]};
 test("only first-party static snapshot",()=>assert.equal(SNAPSHOT,"live-4bs8ball122626.json"));
@@ -8,3 +8,8 @@ test("valid snapshot, correct tournament and exactly four tables",()=>{assert.ok
 test("freshness expires and shows completion",()=>{assert.equal(freshness(data,Date.parse("2026-12-26T21:05:00Z")),"Updated");assert.equal(freshness(data,Date.parse("2026-12-26T21:07:00Z")),"Stale");assert.equal(freshness({...data,phase:"complete"},Date.parse(data.as_of)),"Finished");});
 test("round label preserves winners and losers",()=>{assert.equal(roundLabel(-2),"Losers round 2");assert.equal(roundLabel(3),"Winners round 3");});
 test("top four available matches only; no rotating or invented slots",()=>{assert.deepEqual(nextMatches([0,1,2,3,4,5]),[0,1,2,3]);assert.deepEqual(nextMatches([8,9]),[8,9]);assert.deepEqual(nextMatches([]),[]);});
+
+test("view modes selected once and cycle alternates without fetch or navigation",()=>{
+ assert.equal(readMode(""),"tables");assert.equal(readMode("?view=next"),"next");assert.equal(readMode("?view=cycle"),"cycle");
+ assert.equal(readMode("?view=bogus"),"tables");assert.equal(nextView("cycle","tables"),"next");assert.equal(nextView("cycle","next"),"tables");assert.equal(nextView("tables","next"),"tables");
+});

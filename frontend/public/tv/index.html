@@ -1,7 +1,41 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#399f99"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; frame-src 'none'; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"><title>4B’s • Up Next</title><link rel="stylesheet" href="story.css"><script type="module" src="tv.mjs"></script></head>
-<body><main class="board">
-<header class="banner"><div class="ball" aria-hidden="true"><span>8</span></div><div class="title"><p>Fremont Open • 4B’s Tavern</p><h1>UP NEXT:</h1></div><button id="fullscreen" type="button" aria-pressed="false">⛶</button></header>
-<section id="queue" class="queue" aria-label="Next four ready matches" aria-live="polite"><p class="empty">Waiting for tournament data…</p></section>
-<footer><span id="status" class="status" role="status">Connecting…</span><span id="as-of">No verified snapshot yet</span><span id="tournament-count"></span><span class="source">Updates automatically</span></footer>
-</main><noscript>Enable JavaScript to view the live scoreboard.</noscript></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#399f99">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; frame-src 'none'; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>4B’s • Tournament TV</title>
+  <link rel="stylesheet" href="story.css">
+  <script type="module" src="tv.mjs"></script>
+</head>
+<body>
+  <main class="board">
+    <header class="banner">
+      <div class="brand"><div class="ball" aria-hidden="true"><span>8</span></div><div><p class="eyebrow">Fremont Open • 4B’s Tavern</p><h1 id="heading">Who’s up?</h1></div></div>
+      <div class="event"><strong>8-ball tournament</strong><span>December 26, 2026</span></div>
+      <button class="full" id="fullscreen" type="button" aria-pressed="false">⛶ Full screen</button>
+    </header>
+    <div class="main-grid" id="combined-view">
+      <section class="section" aria-labelledby="tables-heading">
+        <h2 id="tables-heading">At the tables</h2>
+        <div class="tables" id="tables"><p class="empty">Connecting to tournament…</p></div>
+      </section>
+      <section class="section queue-section" aria-labelledby="queue-heading">
+        <h2 id="queue-heading">Up next <span id="queue-count"></span></h2>
+        <div id="queue" class="queue" aria-live="polite"><p class="empty">Waiting for first live snapshot…</p></div>
+        <div id="more" class="more"></div>
+      </section>
+    </div>
+    <section id="large-view" class="large-view" aria-label="Four next available matches" hidden><div id="large-queue" class="large-queue" aria-live="polite"><p class="large-empty">Waiting for tournament data…</p></div></section>
+    <footer>
+      <span id="status" class="status" role="status">Connecting…</span>
+      <span id="as-of">No verified snapshot yet</span>
+      <span id="tournament-count"></span>
+      <span class="source">Auto-updates • no TV interaction needed</span>
+    </footer>
+  </main>
+  <noscript>Enable JavaScript to view the live scoreboard.</noscript>
+</body>
+</html>
