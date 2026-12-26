@@ -15,7 +15,7 @@ class TVTests(unittest.TestCase):
         self.people=[participant(i, f"Player {i}", i) for i in range(1,9)]
         self.now=datetime(2026,12,26,21,tzinfo=timezone.utc)
     def get(self, matches, station_data=None):
-        return project(self.people,matches,station_data or stations(),self.now,3)
+        return project(self.people,matches,stations() if station_data is None else station_data,self.now,3)
     def test_authoritative_table_and_ready(self):
         s=self.get([match(10,1,2,2),match(11,3,4,3),match(12,5,6,1),match(13,7,8,0,state="pending")],stations({2:10}))
         self.assertEqual(s["tables"][1]["match"]["players"][0],{"name":"Player 1","seed":1,"rank":1})
@@ -87,6 +87,18 @@ class TVTests(unittest.TestCase):
         s=self.get([match(10,1,2,1,state="complete")])
         self.assertEqual(s["phase"],"complete")
         self.assertEqual(s["ready"],[])
+    def test_missing_table_does_not_freeze_active_bracket(self):
+        s=self.get([match(10,1,2,1),match(11,3,4,2)],stations({2:10})[:3])
+        self.assertEqual(len(s["tables"]),4)
+        self.assertEqual(s["tables"][3],{"table":"Table 4","status":"waiting","match":None,"reason":"not_listed"})
+        self.assertEqual(s["tables"][1]["status"],"assigned")
+        self.assertEqual([m["match"] for m in s["ready"]],["M11"])
+    def test_renamed_assigned_station_is_not_double_called(self):
+        st=stations({4:10})
+        st[3]["attributes"]["name"]="Side table"
+        s=self.get([match(10,1,2,1),match(11,3,4,2)],st)
+        self.assertEqual(s["tables"][3]["reason"],"not_listed")
+        self.assertEqual([m["match"] for m in s["ready"]],["M11"])
     def test_unknown_station_is_not_invented(self):
         with self.assertRaises(Stop):
             self.get([match(10,1,2,1)],stations({2:99}))

@@ -105,10 +105,10 @@ function init(doc, win) {
     const out=el("tables");out.replaceChildren(...snapshot.tables.map(t=>{
       const card=node("article","table-card "+t.status+" "+bracketSide(t.match?.round));
       const title=node("div","table-title");
-      title.append(node("span","",t.table),node("span","badge",t.status));
+      title.append(node("span","",t.table),node("span","badge",t.reason==="not_listed"?"INACTIVE":t.status));
       card.append(title);
       if(t.match)card.append(pair(t.match,"players"),meta(t.match));
-      else card.append(node("p","empty",t.status==="available"?"Open table":"Waiting for verified match"));
+      else card.append(node("p","empty",t.reason==="not_listed"?"Not in station list":t.status==="available"?"Open table":"Waiting for verified match"));
       return card;
     }));
   }
