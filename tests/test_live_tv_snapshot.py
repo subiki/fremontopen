@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 import unittest
 from unittest.mock import patch
-from scripts.live_tv_snapshot import project, Stop, Client, main
+from scripts.live_tv_snapshot import project, Stop, Client, main, live_ranks
 
 def participant(i, name, seed):
     return {"id":str(i), "attributes":{"name":name,"seed":seed,"misc":"never export"}}
@@ -18,7 +18,7 @@ class TVTests(unittest.TestCase):
         return project(self.people,matches,station_data or stations(),self.now,3)
     def test_authoritative_table_and_ready(self):
         s=self.get([match(10,1,2,2),match(11,3,4,3),match(12,5,6,1),match(13,7,8,0,state="pending")],stations({2:10}))
-        self.assertEqual(s["tables"][1]["match"]["players"][0],{"name":"Player 1","seed":1})
+        self.assertEqual(s["tables"][1]["match"]["players"][0],{"name":"Player 1","seed":1,"rank":1})
         self.assertEqual([m["match"] for m in s["ready"]],["M13","M12","M11"])
         self.assertEqual(s["tables"][0]["status"],"available")
         self.assertNotIn("never export",str(s))
@@ -41,19 +41,42 @@ class TVTests(unittest.TestCase):
     def test_resumed_main_entrypoint_no_network(self):
         resources={"matches":[match(10,1,2,1,state="complete")],
                    "participants":self.people,"stations":stations()}
-        with patch("sys.argv",["collector","--upload","offline","--output","offline.json","--used-before","31"]), \
+        with patch("sys.argv",["collector","--upload","offline","--output","offline.json","--used-before","60"]), \
              patch.dict("os.environ",{"CHALLONGE_API_KEY":"test"}), \
              patch("scripts.live_tv_snapshot.utcnow",return_value=self.now), \
              patch.object(Client,"list",side_effect=lambda name:resources[name]), \
              patch("scripts.live_tv_snapshot.publish") as publish:
             main()
         payload=publish.call_args.args[0]
-        self.assertEqual(payload["calls"],31)
+        self.assertEqual(payload["calls"],60)
+        self.assertEqual(payload["refresh_seconds"],60)
         self.assertEqual(payload["phase"],"complete")
     def test_resumed_budget(self):
         self.assertEqual(Client("test", 31).used,31)
         with self.assertRaises(Stop):
-            Client("test", 60)
+            Client("test", 650)
+    def test_live_rank_ties_and_losses(self):
+        def result(i, p1, p2, winner):
+            m=match(i,p1,p2,i,state="complete")
+            m["attributes"]["winner_id"]=winner
+            return m
+        players={str(i):{} for i in range(1,7)}
+        matches=[result(11,1,4,1),result(12,2,5,2),result(13,3,6,3),
+                 result(14,1,2,1),result(15,4,5,4)]
+        self.assertEqual(live_ranks(players,matches),{"1":1,"2":3,"3":2,"4":3,"5":6,"6":5})
+        # Invalid result does not advertise unsupported ranks.
+        matches[0]["attributes"]["winner_id"]=None
+        self.assertEqual(live_ranks(players,matches),{})
+    def test_hard_cap_counts_attempts_before_network(self):
+        client=Client("test",649)
+        with patch("scripts.live_tv_snapshot.utcnow",return_value=self.now), \
+             patch("scripts.live_tv_snapshot.build_opener") as opener, \
+             patch("scripts.live_tv_snapshot.json.load",return_value={"data":[]}):
+            self.assertEqual(client.list("matches"),[])
+            self.assertEqual(client.used,650)
+            with self.assertRaises(Stop):
+                client.list("stations")
+            self.assertEqual(opener.call_count,1)
     def test_prestart(self):
         self.assertEqual(self.get([])["phase"],"pre-start")
     def test_completed_not_queued(self):

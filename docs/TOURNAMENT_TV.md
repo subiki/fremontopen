@@ -6,7 +6,7 @@ the next four unassigned, determined ready matchups on the same screen. Use
 `/tv/?view=next` for giant four-row matchups only, or `/tv/?view=cycle` to alternate
 the two views every 20 seconds, without reloading. No bracket tree, iframe,
 fake players, invented assignments or additional provider requests.
-Rows remain in official suggested play order (round and seed tie-breakers). In require-station mode a determined matchup may be pending; include it only when both participants are known, neither is currently assigned, and the provider supplies a suggested order. Never call a TBD pairing.
+Rows remain in official suggested play order (round and seed tie-breakers). In require-station mode a determined matchup may be pending; include it only when both participants are known, neither is currently assigned, and the provider supplies a suggested order. Never call a TBD pairing. Player badge numbers are provisional live competition ranks derived from verified two-player completed matches (fewer losses, then more wins; shared rank for ties), not seeds or official final standings. If a completed result cannot be resolved, omit the badges.
 
 ## Dec 26 pilot (requires explicit approval of the quota cap)
 
@@ -17,17 +17,19 @@ atomically via rsync. No credential, raw payload, username, station private
 details, misc, or control endpoint is published. The TV polls that first-party
 snapshot every 10 seconds; additional viewers incur no Challonge API calls.
 
-The job attempts a new shared snapshot every 5 minutes and stops after at most
-60 attempted requests (including errors/pagination), 7 PM Pacific, completion,
-or a provider read failure including HTTP 429, whichever happens first. The
-pilot is limited to December 26, 2026 only. The remote single-event lock and
-workflow run-attempt guard prevent accidental duplicate polling. A full 60
-requests cannot sustain minute-by-minute updates all day: with two reads per
-cycle it covers roughly 2h 20m, less if pagination or roster refreshes consume
-extra calls. Check the actual quota before extending the pilot or restarting
-the collector. For the single approved recovery, stop and verify the original job, account for its published total plus historical reads and a conservative in-flight reserve, and manually dispatch the recovery with that cumulative count. The nested remote lock permits only one recovery. If the event is still active after the capped pilot, the page
-says STALE and preserves the last verified snapshot; it never pretends it is
-current. If the first snapshot is unavailable it shows waiting, not fake names.
+The current Dec 26 pilot is approved for one-minute snapshots and a hard
+650 cumulative attempted-request ceiling, through 7 PM Pacific, completion,
+or a provider read failure including HTTP 429, whichever happens first.
+The original 60-call pilot is fully reserved in the cumulative counter when
+resuming the one-minute collector, including historical and in-flight
+requests. The new run uses an exact prior-job completion check, an SSH
+readback of its prior snapshot and a separate one-time remote lock. No
+automatic duplicate runs, restarts, or quota reset. Budget approximately
+two reads per collection cycle, plus initial/corrective roster and pagination
+reads. The pilot is limited to December 26, 2026 only.
+If the event is still active after the capped pilot, the page says STALE and
+preserves the last verified snapshot; it never pretends it is current.
+If the first snapshot is unavailable it shows waiting, not fake names.
 
 Production site and daily static deployments preserve only the known snapshot
 and lock paths. No new public service is exposed. A future ongoing system needs

@@ -30,10 +30,11 @@ jobs:
         run: |
           set -euo pipefail
           test "$(gh run view 52007839266 --repo subiki/fremontopen --json status --jq .status)" = completed
-          test "$(gh run view 52013394735 --repo subiki/fremontopen --json conclusion --jq .conclusion)" = failure
+          test "$(gh run view 52013597020 --repo subiki/fremontopen --json headSha --jq .headSha)" = 3e166408daff1d369879ac47fb8f162b00a50150
+          test "$(gh run view 52013597020 --repo subiki/fremontopen --json status --jq .status)" = completed
           python - <<'PY'
           import os
-          assert 6 <= int(os.environ['USED_BEFORE']) <= 57
+          assert int(os.environ['USED_BEFORE']) == 60
           PY
       - name: Configure existing DreamHost deployment access
         env:
@@ -58,12 +59,13 @@ jobs:
           from pathlib import Path
           previous = json.loads((Path(os.environ["RUNNER_TEMP"]) / "previous-tv.json").read_text())
           assert previous["tournament"] == "4bs8ball122626"
-          # Include three historical reads and three possible in-flight attempts.
-          assert previous["calls"] + 6 <= int(os.environ["USED_BEFORE"]) <= 57
+          # Conservatively reserve the full prior 60-call cap, including historical/in-flight reads.
+          assert 31 <= previous["calls"] <= int(os.environ["USED_BEFORE"]) == 60
+          assert previous["refresh_seconds"] == 300
           PY
           # Persistent single-event lock: no automatic duplicate collector or quota reset.
           ssh -i ~/.ssh/id_ed25519 -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 \
-            "$DEPLOY_USER@$DEPLOY_HOST" "test -d '$DEPLOY_WEBROOT/tv' && test -d '$DEPLOY_WEBROOT/tv/.collector-20261226' && test -d '$DEPLOY_WEBROOT/tv/.collector-20261226/resume1' && mkdir '$DEPLOY_WEBROOT/tv/.collector-20261226/resume2'"
+            "$DEPLOY_USER@$DEPLOY_HOST" "test -d '$DEPLOY_WEBROOT/tv' && test -d '$DEPLOY_WEBROOT/tv/.collector-20261226' && test -d '$DEPLOY_WEBROOT/tv/.collector-20261226/resume1' && test -d '$DEPLOY_WEBROOT/tv/.collector-20261226/resume2' && mkdir '$DEPLOY_WEBROOT/tv/.collector-20261226/one-minute'"
       - name: Publish limited read-only tournament data
         env:
           USED_BEFORE: ${{ inputs.used_before }}
