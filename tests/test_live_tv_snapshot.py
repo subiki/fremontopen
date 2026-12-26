@@ -32,6 +32,11 @@ class TVTests(unittest.TestCase):
         s=self.get([match(10,1,2,1,state="pending")])
         self.assertEqual(s["phase"],"pre-start")
         self.assertEqual(s["ready"],[])
+    def test_payment_mark_is_not_published(self):
+        self.people[0]=participant(1,"Player 1* ",1)
+        self.people[1]=participant(2,"A*B",2)
+        s=self.get([match(10,1,2,1)],stations({1:10}))
+        self.assertEqual([p["name"] for p in s["tables"][0]["match"]["players"]],["Player 1","A*B"])
     def test_resumed_budget(self):
         self.assertEqual(Client("test", 31).used,31)
         with self.assertRaises(Stop):

@@ -30,6 +30,8 @@ export function freshness(data, now=Date.now()) {
   return age > Math.max(60, Number(data.refresh_seconds || 300)+90) ? "Stale" : "Updated";
 }
 
+export function displayName(name) { return name.replace(/\s*\*+\s*$/, "").trim() || "Unknown player"; }
+
 export function nextMatches(ready) { return ready.slice(0,PAGE_SIZE); }
 export function readMode(search) {
   const value = new URLSearchParams(search).get("view");
@@ -52,7 +54,7 @@ function init(doc, win) {
   function player(p) {
     const n=node("div","player");
     if(Number.isInteger(p.seed) && p.seed>0)n.append(node("span","seed",String(p.seed)));
-    n.append(node("span","name",p.name));
+    n.append(node("span","name",displayName(p.name)));
     return n;
   }
   function pair(m, cls) {
