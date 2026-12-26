@@ -134,7 +134,7 @@ jobs:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
         run: |
-          rsync -az --delete \
+          rsync -az --delete --exclude="/tv/live-4bs8ball122626.json" --exclude="/tv/.collector-20261226" \
             -e "ssh -i ~/.ssh/id_ed25519" \
             frontend/build/ \
             "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_WEBROOT/"

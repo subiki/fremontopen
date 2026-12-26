@@ -1,0 +1,233 @@
+"""Bounded, read-only Challonge station snapshots for the public TV."""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import os
+from pathlib import Path
+import subprocess
+import time
+from urllib.parse import urlencode
+from urllib.request import Request, build_opener, HTTPRedirectHandler
+from urllib.error import HTTPError
+
+SLUG = "4bs8ball122626"
+BASE = "https://api.challonge.com/v2.1/tournaments/" + SLUG
+END = dt.datetime(2026, 12, 27, 3, 0, tzinfo=dt.timezone.utc)  # 7 PM PT
+START = dt.datetime(2026, 12, 26, 20, 45, tzinfo=dt.timezone.utc)
+CAP = 60
+INTERVAL = 300
+TABLES = [f"Table {i}" for i in range(1, 5)]
+
+
+def utcnow():
+    return dt.datetime.now(dt.timezone.utc)
+
+
+class Stop(RuntimeError):
+    pass
+
+
+class Inconsistent(Stop):
+    pass
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+class Client:
+    def __init__(self, secret):
+        if not secret:
+            raise Stop("Challonge credential unavailable")
+        self.secret = secret
+        self.used = 0
+
+    def list(self, resource):
+        if resource not in {"participants", "matches", "stations"}:
+            raise Stop("Unsupported resource")
+        output, seen = [], set()
+        for page in range(1, 11):
+            if not START <= utcnow() < END or self.used >= CAP:
+                raise Stop("Date window or request cap reached")
+            query = urlencode({"community_id": "fremontopen", "page": page, "per_page": 100})
+            request = Request(f"{BASE}/{resource}.json?{query}", headers={
+                "Authorization": self.secret, "Authorization-Type": "v1",
+                "Accept": "application/json", "Content-Type": "application/vnd.api+json",
+                "User-Agent": "FremontOpen-TV/1.0"
+            })
+            self.used += 1  # Count attempted requests, including errors.
+            try:
+                with build_opener(NoRedirect).open(request, timeout=20) as response:
+                    payload = json.load(response)
+            except HTTPError as exc:
+                raise Stop(f"{resource} HTTP {exc.code}; stopping without retry") from None
+            except Exception:
+                raise Stop(f"{resource} read failed; stopping without retry") from None
+            batch = payload.get("data")
+            if not isinstance(batch, list):
+                raise Stop(f"Invalid {resource} collection")
+            for record in batch:
+                rid = identifier(record.get("id"))
+                if not rid or rid in seen:
+                    raise Stop(f"Incomplete or repeated {resource} page")
+                seen.add(rid)
+                output.append(record)
+            links = payload.get("links") or {}
+            if not links.get("next") and len(batch) < 100:
+                return output
+            if not batch:
+                raise Stop(f"Incomplete {resource} pagination")
+        raise Stop(f"{resource} pagination limit")
+
+
+def identifier(raw):
+    if isinstance(raw, (int, str)) and not isinstance(raw, bool) and str(raw).isdigit() and int(raw) > 0:
+        return str(raw)
+    return None
+
+
+def number(raw):
+    try:
+        return int(raw) if raw is not None and not isinstance(raw, bool) else None
+    except (TypeError, ValueError):
+        return None
+
+
+def attrs(record):
+    return record.get("attributes") or {}
+
+
+def player_id(record, side):
+    a = attrs(record)
+    # JSON:API relationships may be top-level or nested in the provider example.
+    for rel in (record.get("relationships"), a.get("relationships")):
+        if isinstance(rel, dict):
+            data = (rel.get(side) or {}).get("data")
+            if isinstance(data, dict):
+                value = identifier(data.get("id"))
+                if value:
+                    return value
+    return identifier(a.get(side + "_id"))
+
+
+def project(participants, matches, stations, timestamp, calls):
+    players = {}
+    for p in participants:
+        a, pid = attrs(p), identifier(p.get("id"))
+        name = a.get("name")
+        if pid and isinstance(name, str) and name.strip():
+            players[pid] = {"name": name.strip()[:100], "seed": number(a.get("seed"))}
+    by_id, open_matches, pending_count = {}, [], 0
+    unresolved = False
+    for m in matches:
+        a, mid = attrs(m), identifier(m.get("id"))
+        if not mid:
+            raise Inconsistent("Invalid match ID")
+        state = a.get("state")
+        if state == "pending":
+            pending_count += 1
+        ids = [player_id(m, "player1"), player_id(m, "player2")]
+        both = all(ids) and ids[0] != ids[1]
+        if state == "open" and (not both or not all(pid in players for pid in ids)):
+            unresolved = True
+        pair = [players[pid] for pid in ids] if both and all(pid in players for pid in ids) else None
+        row = {"match": str(a.get("identifier") or mid)[:20], "round": number(a.get("round")),
+               "order": number(a.get("suggested_play_order")), "players": pair}
+        by_id[mid] = (state, row)
+        if state == "open" and pair:
+            open_matches.append((mid, row))
+    if unresolved:
+        raise Inconsistent("Participant roster does not recognize open match")
+    table_map = {}
+    assigned_ids = set()
+    for s in stations:
+        a = attrs(s)
+        name = a.get("name")
+        if name not in TABLES:
+            continue
+        if name in table_map:
+            raise Inconsistent("Duplicate station assignment")
+        mid = identifier(a.get("match_id"))
+        if mid:
+            if mid in assigned_ids:
+                raise Inconsistent("Duplicate assigned match")
+            assigned_ids.add(mid)
+            state, row = by_id.get(mid, (None, None))
+            if row is None:
+                raise Inconsistent("Station refers to an unknown match")
+            table_map[name] = {"table": name, "status": "assigned" if state == "open" and row["players"] else "waiting", "match": row if state == "open" and row["players"] else None}
+        else:
+            table_map[name] = {"table": name, "status": "available", "match": None}
+    if set(table_map) != set(TABLES):
+        raise Inconsistent("Expected all four configured tables")
+    def order(item):
+        _, row = item
+        # Suggested order is the provider's bracket scheduler. Use bracket round
+        # and participant seeds only as tie-breakers; no speculative table assignment.
+        return (row["order"] if row["order"] is not None else 10**9,
+                abs(row["round"]) if row["round"] is not None else 10**9,
+                tuple(sorted(p["seed"] if p["seed"] is not None else 10**9 for p in row["players"])),
+                row["match"])
+    ready = [row for mid, row in sorted(open_matches, key=order) if mid not in assigned_ids]
+    complete = bool(matches) and all(state == "complete" for state, _ in by_id.values())
+    # If no match records exist, never pretend registrations have been placed in matches.
+    phase = "complete" if complete else ("pre-start" if not matches or (not open_matches and pending_count == len(matches)) else "active")
+    return {"schema": 1, "tournament": SLUG, "as_of": timestamp.isoformat(), "calls": calls,
+            "refresh_seconds": INTERVAL, "phase": phase, "tables": [table_map[name] for name in TABLES],
+            "ready": ready, "pending_count": pending_count, "participant_count": len(players)}
+
+
+def publish(data, path, upload):
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    tmp.replace(path)
+    subprocess.run([upload, str(path)], check=True)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--upload", required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    client = Client(os.environ.get("CHALLONGE_API_KEY"))
+    roster = None
+    last = None
+    try:
+        while utcnow() < END and client.used < CAP:
+            matches = client.list("matches")
+            known = {identifier(p.get("id")) for p in roster or []}
+            referenced = {pid for m in matches for side in ("player1", "player2") if (pid := player_id(m, side))}
+            # Before starting, refresh roster along with matches; after start,
+            # only refresh if match IDs reference a new participant.
+            if roster is None or not matches or not referenced.issubset(known):
+                roster = client.list("participants")
+            stations = client.list("stations")
+            try:
+                candidate = project(roster, matches, stations, utcnow(), client.used)
+            except Inconsistent as exc:
+                print(f"Skipped inconsistent snapshot: {exc}; attempted {client.used}/{CAP}", flush=True)
+                if client.used + 2 > CAP:
+                    break
+                time.sleep(min(INTERVAL, max(0, (END-utcnow()).total_seconds())))
+                continue
+            publish(candidate, args.output, args.upload)
+            last = candidate
+            print(f"Published {last['phase']}: {len(last['ready'])} ready, {client.used}/{CAP} requests", flush=True)
+            if last["phase"] == "complete" or client.used + 2 > CAP:
+                break
+            time.sleep(min(INTERVAL, max(0, (END-utcnow()).total_seconds())))
+    except Stop as exc:
+        print(f"Collection stopped: {exc}; attempted {client.used}/{CAP}", flush=True)
+        if last is None:
+            raise SystemExit(1)
+    finally:
+        print(f"Total API requests: {client.used}/{CAP}", flush=True)
+    if last is None:
+        raise SystemExit("No consistent snapshot published")
+
+
+if __name__ == "__main__":
+    main()

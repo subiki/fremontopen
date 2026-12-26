@@ -1,117 +1,111 @@
-// Native embeds update via Challonge. This page never calls the REST API,
-// reads iframe internals, or refreshes automatically.
-export const ORIGIN = "https://fremontopen.challonge.com";
-export const DEFAULT_TOURNAMENT = "4bs8ball122626";
+// The TV polls only Fremont Open's same-origin sanitized static snapshot.
+// All provider REST traffic is collected centrally; no iframe, no credentials.
+export const TOURNAMENT = "4bs8ball122626";
+export const SNAPSHOT = "live-" + TOURNAMENT + ".json";
+export const CYCLE = 10000;
+export const PAGE_SIZE = 4;
+const names = ["Table 1","Table 2","Table 3","Table 4"];
 
-export function parseTournament(raw) {
-  const input = String(raw || "").trim();
-  if (!input) return null;
-  const pattern = /^[a-z0-9][a-z0-9_-]{0,79}$/i;
-  if (pattern.test(input)) return input;
-  try {
-    const u = new URL(input);
-    if (u.origin !== ORIGIN || u.username || u.password) return null;
-    const m = u.pathname.match(/^\/([a-z0-9][a-z0-9_-]{0,79})(?:\/module)?\/?$/i);
-    return m ? m[1] : null;
-  } catch { return null; }
+export function roundLabel(round) {
+  if (!Number.isInteger(round) || round === 0) return "Round unknown";
+  return (round < 0 ? "Losers" : "Winners") + " round " + Math.abs(round);
 }
 
-export function parseTheme(raw) {
-  const value = String(raw || "").trim();
-  return /^\d{1,10}$/.test(value) && Number(value) > 0 ? value : "";
+export function isValid(data) {
+  const pair = row => row && Array.isArray(row.players) && row.players.length === 2 &&
+    row.players.every(p => p && typeof p.name === "string" && p.name.trim().length > 0);
+  return data && data.schema === 1 && data.tournament === TOURNAMENT &&
+    Number.isFinite(Date.parse(data.as_of)) && Array.isArray(data.tables) &&
+    data.tables.length === 4 && data.tables.every((t,i) => t.table === names[i] &&
+      ["assigned","available","waiting"].includes(t.status) &&
+      (t.status === "assigned" ? pair(t.match) : t.match === null)) &&
+    Array.isArray(data.ready) && data.ready.every(pair);
 }
 
-export function moduleURL(tournament, view = "bracket", theme = "") {
-  const slug = parseTournament(tournament);
-  if (!slug) throw new Error("Invalid Fremont Open tournament");
-  const url = new URL("/" + slug + "/module", ORIGIN);
-  url.searchParams.set("scale_to_fit", "1");
-  url.searchParams.set("show_tournament_name", "0");
-  url.searchParams.set("show_live_status", "1");
-  url.searchParams.set("show_standings", "1");
-  if (view === "standings") url.searchParams.set("tab", "standings");
-  const themeId = parseTheme(theme);
-  if (themeId) url.searchParams.set("theme", themeId);
-  return url.href;
+export function freshness(data, now=Date.now()) {
+  if (!isValid(data)) return "Connecting";
+  const age = (now - Date.parse(data.as_of))/1000;
+  if (age < -60) return "Stale";
+  if (data.phase === "complete") return "Finished";
+  return age > Math.max(60, Number(data.refresh_seconds || 300)+90) ? "Stale" : "Updated";
 }
 
-export function describeTournament(slug) {
-  const match = slug.match(/^4bs(8|9)ball(\d{2})(\d{2})(\d{2})$/i);
-  if (!match) return { name: slug, date: "Custom tournament" };
-  const [, ball, mo, day, yr] = match;
-  const year = 2000 + Number(yr);
-  const date = new Date(Date.UTC(year, Number(mo) - 1, Number(day)));
-  if (date.getUTCMonth() !== Number(mo)-1 || date.getUTCDate() !== Number(day)) return { name: slug, date: "Custom tournament" };
-  return { name: ball + "-ball tournament", date: new Intl.DateTimeFormat("en-US",{month:"long",day:"numeric",year:"numeric",timeZone:"UTC"}).format(date) };
+export function queuePage(ready, page) {
+  const count = Math.max(1,Math.ceil(ready.length/PAGE_SIZE));
+  const normalized = ((page % count) + count) % count;
+  return {items:ready.slice(normalized*PAGE_SIZE,(normalized+1)*PAGE_SIZE),page:normalized,count};
 }
 
-export function init(doc, win) {
+function init(doc, win) {
   const el = id => doc.getElementById(id);
-  const qs = new URLSearchParams(win.location.search);
-  let tournament = parseTournament(qs.get("t")) || DEFAULT_TOURNAMENT;
-  let theme = parseTheme(qs.get("theme"));
-  let view = qs.get("view") === "standings" ? "standings" : "bracket";
-  const frame = el("live-frame");
-  const eventInput = el("event-input");
-  const themeInput = el("theme-input");
-  const error = el("error");
-
-  function render() {
-    const href = moduleURL(tournament, view, theme);
-    const label = describeTournament(tournament);
-    el("event-title").textContent = label.name;
-    el("event-date").textContent = label.date;
-    if (frame.getAttribute("src") !== href) frame.setAttribute("src",href);
-    frame.title = view === "standings" ? "Official Challonge tournament standings" : "Official Challonge tournament bracket";
-    el("direct").href = href;
-    el("queue").href = ORIGIN + "/" + tournament;
-    for (const mode of ["bracket","standings"]) {
-      el(mode).classList.toggle("active", view === mode);
-      el(mode).setAttribute("aria-pressed", String(view === mode));
-    }
-    eventInput.value = tournament;
-    themeInput.value = theme;
-    const next = new URL(win.location.href);
-    next.searchParams.set("t", tournament);
-    if (theme) next.searchParams.set("theme",theme); else next.searchParams.delete("theme");
-    if (view === "standings") next.searchParams.set("view",view); else next.searchParams.delete("view");
-    win.history.replaceState(null, "", next.href);
+  let snapshot = null;
+  let page = 0;
+  let busy = false;
+  let lastSignature = "";
+  const node = (tag, cls, value) => {
+    const n=doc.createElement(tag); if(cls)n.className=cls; if(value!==undefined)n.textContent=value; return n;
+  };
+  function player(p) {
+    const n=node("div","player");
+    if(Number.isInteger(p.seed) && p.seed>0)n.append(node("span","seed",String(p.seed)));
+    n.append(node("span","name",p.name));
+    return n;
   }
-  for (const mode of ["bracket","standings"]) {
-    el(mode).addEventListener("click", () => { if (view !== mode) { view = mode; render(); } });
+  function pair(m, cls) {
+    const n=node("div",cls);
+    n.append(player(m.players[0]),node("span","vs","vs"),player(m.players[1]));
+    return n;
   }
-  el("tournament-form").addEventListener("submit", event => {
-    event.preventDefault();
-    const next = parseTournament(eventInput.value);
-    if (!next) { error.textContent = "Enter a Fremont Open Challonge tournament slug or link."; return; }
-    tournament = next;
-    view = "bracket";
-    error.textContent = "";
-    el("settings").open = false;
-    render();
-  });
-  el("apply-theme").addEventListener("click", () => {
-    const value = themeInput.value.trim();
-    const next = parseTheme(value);
-    if (value && !next) { error.textContent = "Enter a positive numeric Challonge theme ID."; return; }
-    theme = next;
-    error.textContent = "";
-    el("settings").open = false;
-    render();
-  });
-  const fullscreen = el("fullscreen");
-  if (!doc.fullscreenEnabled) fullscreen.hidden = true;
-  fullscreen.addEventListener("click", async () => {
-    try {
-      if (doc.fullscreenElement) await doc.exitFullscreen();
-      else await doc.documentElement.requestFullscreen();
-    } catch { fullscreen.textContent = "Use browser full screen"; }
-  });
-  doc.addEventListener("fullscreenchange", () => {
-    fullscreen.setAttribute("aria-pressed", String(Boolean(doc.fullscreenElement)));
-    fullscreen.textContent = doc.fullscreenElement ? "⛶ Exit full screen" : "⛶ Full screen";
-  });
-  render();
+  function meta(m) { return roundLabel(m.round) + " • Match " + m.match; }
+  function renderTables() {
+    const out=el("tables");out.replaceChildren(...snapshot.tables.map(t=>{
+      const card=node("article","table-card "+t.status);
+      const title=node("div","table-title");
+      title.append(node("span","",t.table),node("span","badge",t.status));
+      card.append(title);
+      if(t.match)card.append(pair(t.match,"players"),node("div","match-meta",meta(t.match)));
+      else card.append(node("p","empty",t.status==="available"?"Open table":"Waiting for verified match"));
+      return card;
+    }));
+  }
+  function renderQueue() {
+    const p=queuePage(snapshot.ready,page);page=p.page;
+    el("queue-count").textContent=snapshot.ready.length?"("+snapshot.ready.length+")":"";
+    const queue=el("queue");queue.replaceChildren();
+    if(!p.items.length)queue.append(node("p","empty",snapshot.phase==="pre-start"?"Waiting for tournament start":snapshot.phase==="complete"?"Tournament complete":"No unassigned ready matches"));
+    else p.items.forEach((m,i)=>{
+      const card=node("article","next-card "+(p.page===0&&i===0?"first":""));
+      card.append(node("div","match-meta","#"+(p.page*PAGE_SIZE+i+1)+" · "+meta(m)),pair(m,"next-pair"));
+      queue.append(card);
+    });
+    el("more").textContent=p.count>1?"Page "+(p.page+1)+" of "+p.count+" · rotates automatically":"Ready matches ordered by official play order; table assigned by Challonge";
+  }
+  function setStatus() {
+    const status=el("status");
+    const label=freshness(snapshot);
+    status.textContent=label==="Stale"?"STALE – check tournament":label;
+    status.className="status "+(label==="Stale"?"stale":label==="Updated"||label==="Finished"?"fresh":"");
+    if(snapshot){el("as-of").textContent="Last verified "+new Date(snapshot.as_of).toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit",timeZone:"America/Los_Angeles"})+" PT";el("tournament-count").textContent=snapshot.participant_count+" registered";}
+  }
+  async function check() {
+    if(busy)return;busy=true;
+    try{
+      const response=await win.fetch(SNAPSHOT+"?v="+Date.now(),{cache:"no-store"});
+      if(!response.ok)throw new Error("No snapshot");
+      const data=await response.json();
+      if(!isValid(data))throw new Error("Invalid snapshot");
+      const signature=JSON.stringify([data.tables,data.ready,data.phase]);
+      snapshot=data;
+      if(signature!==lastSignature){lastSignature=signature;page=0;renderTables();renderQueue();}
+    }catch(e){if(!snapshot){el("status").textContent="Waiting for first verified snapshot";el("status").className="status stale";return;}}
+    finally{busy=false;}
+    setStatus();
+  }
+  const full=el("fullscreen");
+  if(!doc.fullscreenEnabled)full.hidden=true;
+  full.addEventListener("click",async()=>{try{if(doc.fullscreenElement)await doc.exitFullscreen();else await doc.documentElement.requestFullscreen();}catch{full.textContent="Use browser full screen";}});
+  doc.addEventListener("fullscreenchange",()=>{full.setAttribute("aria-pressed",String(Boolean(doc.fullscreenElement)));full.textContent=doc.fullscreenElement?"⛶ Exit full screen":"⛶ Full screen";});
+  check();win.setInterval(check,CYCLE);win.setInterval(()=>{if(snapshot){if(snapshot.ready.length>PAGE_SIZE){page++;renderQueue();}setStatus();}},15000);
+  win.addEventListener("online",check);doc.addEventListener("visibilitychange",()=>{if(!doc.hidden)check();});
 }
-
-if (typeof document !== "undefined") init(document, window);
+if(typeof document!=="undefined")init(document,window);

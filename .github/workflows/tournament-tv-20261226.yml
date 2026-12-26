@@ -1,0 +1,54 @@
+name: 4B's December 26 live scoreboard
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tournament-tv-20261226.yml'
+permissions:
+  contents: read
+concurrency:
+  group: tv-collector-20261226
+  cancel-in-progress: false
+jobs:
+  publish-live-snapshots:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v6
+      - name: Test snapshot projection
+        run: python -m unittest tests/test_live_tv_snapshot.py
+      - name: Test TV display behavior
+        run: node --test tests/tv_display.test.mjs
+      - name: Configure existing DreamHost deployment access
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_WEBROOT: ${{ secrets.DEPLOY_WEBROOT }}
+        run: |
+          set -euo pipefail
+          test -n "$SSH_PRIVATE_KEY" && test -n "$DEPLOY_HOST" && test -n "$DEPLOY_USER" && test -n "$DEPLOY_WEBROOT"
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts
+          # Persistent single-event lock: no automatic duplicate collector or quota reset.
+          ssh -i ~/.ssh/id_ed25519 -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 \
+            "$DEPLOY_USER@$DEPLOY_HOST" "test -d '$DEPLOY_WEBROOT/tv' && mkdir '$DEPLOY_WEBROOT/tv/.collector-20261226'"
+      - name: Publish limited read-only tournament data
+        env:
+          CHALLONGE_API_KEY: ${{ secrets.CHALLONGE_API_KEY }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_WEBROOT: ${{ secrets.DEPLOY_WEBROOT }}
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/publish-tv" <<'SH'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          rsync -a -e "ssh -i $HOME/.ssh/id_ed25519 -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15" \
+            -- "$1" "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_WEBROOT/tv/live-4bs8ball122626.json"
+          SH
+          chmod 700 "$RUNNER_TEMP/publish-tv"
+          python scripts/live_tv_snapshot.py --upload "$RUNNER_TEMP/publish-tv" --output "$RUNNER_TEMP/live-4bs8ball122626.json"
