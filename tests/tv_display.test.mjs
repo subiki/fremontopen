@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {roundLabel,matchLabel,isValid,freshness,nextMatches,readMode,nextView,displayName,eventConfig,bracketProgress,SNAPSHOT,TOURNAMENT} from "../frontend/public/tv/tv.mjs";
+import {roundLabel,matchLabel,bracketSide,isValid,freshness,nextMatches,readMode,nextView,displayName,eventConfig,bracketProgress,SNAPSHOT,TOURNAMENT} from "../frontend/public/tv/tv.mjs";
 const data={schema:1,tournament:TOURNAMENT,as_of:"2026-12-26T21:00:00Z",refresh_seconds:300,phase:"active",
 tables:[1,2,3,4].map(i=>({table:"Table "+i,status:"available",match:null})),ready:[]};
 test("only first-party static snapshot",()=>assert.equal(SNAPSHOT,"live-4bs8ball122626.json"));
@@ -28,4 +28,12 @@ test("numeric match number matches official station play order, not bracket lett
  assert.equal(matchLabel({match:"X",round:-3,order:20}),"Losers round 3 • Match #20");
  assert.equal(matchLabel({match:"V",round:-2,order:16}),"Losers round 2 • Match #16");
  assert.equal(matchLabel({match:"M",round:3,order:null}),"Winners round 3 • Match number unavailable");
+});
+
+test("fire and ice use verified bracket side, never rank or queue position",()=>{
+ assert.equal(bracketSide(1),"bracket-a");
+ assert.equal(bracketSide(4),"bracket-a");
+ assert.equal(bracketSide(-1),"bracket-b");
+ assert.equal(bracketSide(-5),"bracket-b");
+ for(const bad of [0,null,undefined,"2",1.5])assert.equal(bracketSide(bad),"");
 });

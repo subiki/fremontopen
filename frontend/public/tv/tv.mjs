@@ -13,6 +13,10 @@ export function roundLabel(round) {
 
 // The official station queue displays suggested_play_order as its numeric
 // match number. The snapshot already contains that field as order.
+export function bracketSide(round) {
+  return !Number.isInteger(round) || round===0 ? "" : round>0 ? "bracket-a" : "bracket-b";
+}
+
 export function matchLabel(m) {
   const n=m?.order;
   return roundLabel(m?.round) + " • " + (Number.isSafeInteger(n) && n>0 ? "Match #"+n : "Match number unavailable");
@@ -82,7 +86,7 @@ function init(doc, win) {
   function meta(m) { return matchLabel(m); }
   function renderTables() {
     const out=el("tables");out.replaceChildren(...snapshot.tables.map(t=>{
-      const card=node("article","table-card "+t.status);
+      const card=node("article","table-card "+t.status+" "+bracketSide(t.match?.round));
       const title=node("div","table-title");
       title.append(node("span","",t.table),node("span","badge",t.status));
       card.append(title);
@@ -98,9 +102,9 @@ function init(doc, win) {
     const queue=el("queue"), large=el("large-queue");queue.replaceChildren();large.replaceChildren();
     if(!items.length){queue.append(node("p","empty",message));large.append(node("p","large-empty",message));}
     else items.forEach((m,i)=>{
-      const card=node("article","next-card "+(i===0?"first":""));
+      const card=node("article","next-card "+(i===0?"first":"")+" "+bracketSide(m.round));
       card.append(node("div","match-meta","#"+(i+1)+" · "+meta(m)),pair(m,"next-pair"));queue.append(card);
-      const big=node("article","large-card "+(i===0?"first":""));
+      const big=node("article","large-card "+(i===0?"first":"")+" "+bracketSide(m.round));
       const body=node("div","large-main");body.append(node("div","match-meta",meta(m)),pair(m,"large-pair"));
       big.append(node("div","large-rank",String(i+1)),body);large.append(big);
     });
