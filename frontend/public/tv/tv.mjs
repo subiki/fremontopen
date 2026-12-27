@@ -287,8 +287,8 @@ function init(doc, win) {
     const finished=effectiveMode(mode,snapshot,selected.slug)==="standings"&&snapshot?.phase==="complete";
     el("full-bracket").hidden=!finished;
     el("full-bracket").href=bracketUrl(selected);
-    el("bracket-shortcut").href=preview?"/tv/":bracketUrl(selected);
-    el("bracket-shortcut").hidden=preview;
+    el("bracket-shortcut").href=preview?"/tv/bracket.html":bracketUrl(selected);
+    el("bracket-shortcut").hidden=false;
     doc.querySelector(".board").dataset.view=view;
     el("race-info").hidden=finished;
     el("result-heading").hidden=!finished;
@@ -306,8 +306,8 @@ function init(doc, win) {
   }
   function renderBanner(){
     const e=eventConfig(snapshot||{event:selected}), p=bracketProgress(snapshot);
-    el("event-date").textContent=(preview?"DEMO DATE: ":"")+eventDate(selected);
-    el("bracket-shortcut").setAttribute("href",preview?"/tv/":bracketUrl(selected));
+    el("event-date").textContent=eventDate(selected);
+    el("bracket-shortcut").setAttribute("href",preview?"/tv/bracket.html":bracketUrl(selected));
     el("full-bracket").setAttribute("href",bracketUrl(selected));
     el("heading").textContent=e.ball+"-BALL";
     el("ball-number").textContent=e.ball;
@@ -321,7 +321,7 @@ function init(doc, win) {
   function setStatus() {
     renderBanner();
     const status=el("status");
-    if(preview){status.textContent="SIMULATION";status.className="status stale";el("as-of").textContent="Hypothetical results; real career stats";el("tournament-count").textContent=snapshot?snapshot.participant_count+" sample players":"";return;}
+    if(preview){status.textContent="SIMULATED PREVIEW";status.className="status stale";el("as-of").textContent="Hypothetical results; real career stats";el("tournament-count").textContent=snapshot?snapshot.participant_count+" sample players":"";return;}
     const label=freshness(snapshot,Date.now(),selected.slug);
     status.textContent=label==="Stale"?"STALE":label==="Finished"?"COMPLETE":label==="Updated"?"LIVE":label;
     status.className="status "+(label==="Stale"?"stale":label==="Updated"||label==="Finished"?"fresh":"");

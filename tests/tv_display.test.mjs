@@ -188,3 +188,22 @@ test("preview page opt-in only, named simulation and not indexed; Join links liv
  assert.ok(!live.includes("data-tv-preview"));
  assert.ok(join.includes('label: "TV Dashboard"')&&join.includes('href: "/tv/"'));
 });
+
+test("active slide header geometry is shared and preview has the real QR",()=>{
+ const preview=readFileSync(new URL("../frontend/public/tv/preview.html",import.meta.url),"utf8");
+ const live=readFileSync(new URL("../frontend/public/tv/index.html",import.meta.url),"utf8");
+ const css=readFileSync(new URL("../frontend/public/tv/story.css",import.meta.url),"utf8");
+ const js=readFileSync(new URL("../frontend/public/tv/tv.mjs",import.meta.url),"utf8");
+ for(const html of [preview,live]){
+   assert.ok(html.includes('class="view-descriptor" hidden'));
+   assert.ok(html.includes('id="bracket-shortcut"'));
+   assert.ok(html.includes('class="bracket-qr" src="bracket-qr.svg"'));
+   assert.ok(!html.includes('<a hidden id="bracket-shortcut"'));
+ }
+ assert.ok(preview.includes('href="/tv/bracket.html"'));
+ assert.ok(!css.includes('.board[data-view="standings"] .banner '));
+ assert.ok(!css.includes('.board[data-view="standings"] .bracket-qr'));
+ assert.ok(!css.includes('[data-tv-preview] #bracket-shortcut {display:none'));
+ assert.ok(js.includes('el("bracket-shortcut").hidden=false'));
+ assert.ok(preview.indexOf("preview-nav")>preview.indexOf("<footer>"));
+});
