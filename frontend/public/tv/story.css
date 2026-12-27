@@ -153,3 +153,13 @@ button{font-size:clamp(15px,1.4vw,26px);padding:8px 12px}
   .next-card .match-info{font-size:clamp(14px,min(1.55vw,2.45vh),27px);gap:.3em}
   .large-card .match-info{font-size:clamp(20px,min(2.15vw,3.6vh),40px)}
 }
+
+/* Open-play tables are released by the tournament director; unassigned
+   tournament stations remain distinct from casual play. */
+.table-card.free-play{background:#bce6ac;border-color:#37866f;box-shadow:inset 0 0 0 2px #e9f7d4,3px 4px #34594b}
+.table-card.free-play .badge{background:#e3f5bc;color:#214b31}
+.table-empty{display:flex;flex-direction:column;align-items:center;gap:.35em;margin:auto;padding:5px}
+.table-empty .empty-title{font-weight:900;line-height:1.05}
+.table-empty .empty-detail{font-weight:800;font-size:.55em;line-height:1.2}
+.table-card.free-play .empty-title{color:#205a41;text-transform:uppercase;font-size:clamp(24px,3.1vw,56px)}
+.table-card.free-play .empty-detail{color:#335c46}

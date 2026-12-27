@@ -29,6 +29,14 @@ export function matchLabel(m) {
   return roundLabel(m?.round) + " • " + (Number.isSafeInteger(n) && n>0 ? "Match #"+n : "Match number unavailable");
 }
 
+export function tablePresentation(t) {
+  if(t.status==="waiting" && t.reason==="not_listed" && t.match===null)
+    return {style:"free-play",badge:"OPEN PLAY",message:"Open to play",detail:"Outside tournament rotation"};
+  if(t.status==="available")
+    return {style:"available",badge:"AVAILABLE",message:"Awaiting next match",detail:"Tournament table"};
+  return {style:t.status,badge:t.status,message:"Waiting for verified match",detail:""};
+}
+
 export function isValid(data) {
   const pair = row => row && Array.isArray(row.players) && row.players.length === 2 &&
     row.players.every(p => p && typeof p.name === "string" && p.name.trim().length > 0);
@@ -103,12 +111,18 @@ function init(doc, win) {
   }
   function renderTables() {
     const out=el("tables");out.replaceChildren(...snapshot.tables.map(t=>{
-      const card=node("article","table-card "+t.status+" "+bracketSide(t.match?.round));
+      const presentation=tablePresentation(t);
+      const card=node("article","table-card "+presentation.style+" "+bracketSide(t.match?.round));
       const title=node("div","table-title");
-      title.append(node("span","",t.table),node("span","badge",t.reason==="not_listed"?"INACTIVE":t.status));
+      title.append(node("span","",t.table),node("span","badge",presentation.badge));
       card.append(title);
       if(t.match)card.append(pair(t.match,"players"),meta(t.match));
-      else card.append(node("p","empty",t.reason==="not_listed"?"Not in station list":t.status==="available"?"Open table":"Waiting for verified match"));
+      else {
+        const empty=node("div","empty table-empty");
+        empty.append(node("strong","empty-title",presentation.message));
+        if(presentation.detail)empty.append(node("span","empty-detail",presentation.detail));
+        card.append(empty);
+      }
       return card;
     }));
   }
