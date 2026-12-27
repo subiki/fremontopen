@@ -7,8 +7,8 @@
   <meta name="theme-color" content="#399f99">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; frame-src 'none'; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>4B’s • Tournament TV</title>
-  <link rel="stylesheet" href="story.css?v=11">
-  <script type="module" src="tv.mjs?v=11"></script>
+  <link rel="stylesheet" href="story.css?v=12">
+  <script type="module" src="tv.mjs?v=12"></script>
 </head>
 <body>
   <main class="board">
@@ -30,6 +30,11 @@
       </section>
     </div>
     <section id="large-view" class="large-view" aria-label="Four next available matches" hidden><div id="large-queue" class="large-queue" aria-live="polite"><p class="large-empty">Waiting for tournament data…</p></div></section>
+    <section id="standings-view" class="standings-view" aria-labelledby="standings-heading" hidden>
+      <div class="standings-title"><h2 id="standings-heading">Tournament rankings</h2><strong id="standings-page"></strong></div>
+      <div class="rank-scroll"><table class="rank-table"><thead><tr><th scope="col">Rank</th><th scope="col">Player</th><th scope="col">Appearances</th><th scope="col">ELO</th><th scope="col">Race W-L</th><th scope="col">Top 4</th></tr></thead><tbody id="standings-rows"></tbody></table></div>
+      <p class="rank-caption">Rank is provisional today. All other stats are lifetime Fremont Open archive totals, through the last published event. &nbsp; &ndash; = unavailable.</p>
+    </section>
     <footer>
       <span id="status" class="status" role="status">Connecting…</span>
       <span id="as-of">No verified snapshot yet</span>

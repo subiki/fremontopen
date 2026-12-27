@@ -1,4 +1,4 @@
-import {makeHistoryLoader,historyPairKey} from "./history.mjs?v=1";
+import {makeHistoryLoader,historyPairKey} from "./history.mjs?v=2";
 // The TV polls only Fremont Open's same-origin sanitized static snapshot.
 // All provider REST traffic is collected centrally; no iframe, no credentials.
 export const TOURNAMENT = "4bs8ball122626";
@@ -72,17 +72,31 @@ export function bracketProgress(data) {
 export function nextMatches(ready) { return ready.slice(0,PAGE_SIZE); }
 export function readMode(search) {
   const value = new URLSearchParams(search).get("view");
-  return ["tables","next","cycle"].includes(value) ? value : "tables";
+  return ["tables","next","standings","cycle"].includes(value) ? value : "tables";
 }
 export function nextView(mode,current) {
-  return mode==="cycle" ? (current==="tables"?"next":"tables") : mode;
+  return mode==="cycle" ? ({tables:"standings",standings:"next",next:"tables"}[current]||"tables") : mode;
+}
+
+export const STANDINGS_PAGE_SIZE=6;
+export function standingsRows(data){
+  if(!Array.isArray(data?.standings)||data.standings.length!==data.participant_count||
+     !data.standings.every(p=>typeof p?.name==="string"&&p.name.trim()&&
+       (p.rank===null||(Number.isSafeInteger(p.rank)&&p.rank>0))))return [];
+  return [...data.standings].sort((a,b)=>(a.rank??Infinity)-(b.rank??Infinity)||a.name.localeCompare(b.name));
+}
+export function standingsPage(rows,page){
+  const pages=Math.max(1,Math.ceil(rows.length/STANDINGS_PAGE_SIZE));
+  const index=((page%pages)+pages)%pages;
+  return {rows:rows.slice(index*STANDINGS_PAGE_SIZE,(index+1)*STANDINGS_PAGE_SIZE),index,pages};
 }
 
 function init(doc, win) {
   const el = id => doc.getElementById(id);
   let snapshot = null;
   const mode=readMode(win.location.search);
-  let view=mode==="next"?"next":"tables";
+  let view=mode==="cycle"?"tables":mode;
+  let rankPage=0, rankSeen=mode==="standings", rankArchive=new Map(), rankPending=false, rankRetry=0;
   let busy = false;
   let lastSignature = "";
   const archive=new Map(), pending=new Set(), retryAfter=new Map();
@@ -190,10 +204,38 @@ function init(doc, win) {
       }
     }
   }
+  function renderStandings(){
+    const rows=standingsRows(snapshot), page=standingsPage(rows,rankPage);
+    const body=el("standings-rows");
+    el("standings-page").textContent=rows.length?"Page "+(page.index+1)+" of "+page.pages+"  |  "+rows.length+" players":"";
+    body.replaceChildren();
+    if(!rows.length){body.append(node("tr","",undefined));const cell=node("td","rank-empty","Waiting for verified full tournament standings");cell.colSpan=6;body.firstChild.append(cell);return;}
+    for(const p of page.rows){
+      const stats=rankArchive.get(p.name);
+      const row=node("tr",p.rank!==null&&p.rank<=4?"leading":"");
+      const rank=node("td","rank-number",p.rank??"-");
+      row.append(rank,node("th","rank-name",displayName(p.name)),
+        node("td","rank-stat",stats?.appearances??"-"),node("td","rank-stat",stats?.elo??"-"),
+        node("td","rank-stat",stats?.wins!=null&&stats?.losses!=null?stats.wins+"-"+stats.losses:"-"),
+        node("td","rank-stat",stats?.top4??"-"));
+      row.children[1].scope="row";body.append(row);
+    }
+  }
+  function updateStandings(){
+    const rows=standingsRows(snapshot);
+    if(rankPending||Date.now()<rankRetry||!rows.some(p=>!rankArchive.has(p.name)))return;
+    rankPending=true;
+    loadHistory.roster(rows).then(stats=>{
+      rows.forEach((p,i)=>rankArchive.set(p.name,stats[i]));
+      renderStandings();
+    }).catch(()=>rankRetry=Date.now()+60000).finally(()=>rankPending=false);
+  }
   function renderView(){
     el("combined-view").hidden=view!=="tables";
     el("large-view").hidden=view!=="next";
-    el("view-label").textContent=view==="next"?"UP NEXT":"Tables & up next";
+    el("standings-view").hidden=view!=="standings";
+    el("view-label").textContent=view==="standings"?"Tournament rankings":view==="next"?"UP NEXT":"Tables & up next";
+    if(view==="standings")renderStandings();
     fitPlayerNames();
   }
   function renderBanner(){
@@ -222,10 +264,10 @@ function init(doc, win) {
       if(!response.ok)throw new Error("No snapshot");
       const data=await response.json();
       if(!isValid(data))throw new Error("Invalid snapshot");
-      const signature=JSON.stringify([data.tables,data.ready,data.phase,data.event]);
+      const signature=JSON.stringify([data.tables,data.ready,data.phase,data.event,data.standings]);
       snapshot=data;
-      if(signature!==lastSignature){lastSignature=signature;renderTables();renderQueue();fitPlayerNames();}
-      updateHistory();
+      if(signature!==lastSignature){lastSignature=signature;renderTables();renderQueue();renderStandings();fitPlayerNames();}
+      updateHistory();updateStandings();
     }catch(e){if(!snapshot){el("status").textContent="Waiting for first verified snapshot";el("status").className="status stale";return;}}
     finally{busy=false;}
     setStatus();
@@ -235,7 +277,12 @@ function init(doc, win) {
   full.addEventListener("click",async()=>{try{if(doc.fullscreenElement)await doc.exitFullscreen();else await doc.documentElement.requestFullscreen();}catch{full.textContent="Use browser full screen";}});
   doc.addEventListener("fullscreenchange",()=>{full.setAttribute("aria-pressed",String(Boolean(doc.fullscreenElement)));full.textContent=doc.fullscreenElement?"⛶ Exit full screen":"⛶ Full screen";});
   renderView();check();win.setInterval(check,CYCLE);win.setInterval(()=>{if(snapshot)setStatus();},15000);
-  if(mode==="cycle")win.setInterval(()=>{view=nextView(mode,view);renderView();},20000);
+  if(mode==="cycle"||mode==="standings")win.setInterval(()=>{
+    let next=nextView(mode,view);
+    if(mode==="cycle"&&next==="standings"&&!standingsRows(snapshot).length)next="next";
+    if(next==="standings"){if(rankSeen)rankPage++;rankSeen=true;}
+    view=next;renderView();
+  },20000);
   win.addEventListener("resize",fitPlayerNames);win.addEventListener("online",check);doc.addEventListener("visibilitychange",()=>{if(!doc.hidden)check();});
 }
 if(typeof document!=="undefined")init(document,window);

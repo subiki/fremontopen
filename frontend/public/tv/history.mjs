@@ -14,6 +14,8 @@ export function indexHistory(data) {
     const path=data.files[p.name]?.detail;
     index.set(key,{name:p.name,elo:Number.isSafeInteger(p.elo_rating)&&p.elo_rating>0?p.elo_rating:null,
       wins:validCount(p.races_won)?p.races_won:null,losses:validCount(p.races_lost)?p.races_lost:null,
+      appearances:validCount(p.tournaments_played)?p.tournaments_played:null,
+      top4:validCount(p.top_4_finishes)?p.top_4_finishes:null,
       detail:typeof path==="string"&&/^data\/players\/[0-9a-f]{12}\/detail\.json$/.test(path)?"/"+path:null});
   }
   return index;
@@ -42,11 +44,16 @@ export function makeHistoryLoader(fetchJson){
     }
     return details.get(p.detail);
   };
-  return async players=>{
+  const getIndex=()=>{
     if(!indexPromise)indexPromise=fetchJson("/data/players-index.json").then(indexHistory).catch(e=>{indexPromise=null;throw e;});
-    const index=await indexPromise;
+    return indexPromise;
+  };
+  const load=async players=>{
+    const index=await getIndex();
     const [a,b]=players.map(p=>index.get(historyName(p.name))||null);
     const [ad,bd]=await Promise.all([detail(a),detail(b)]);
     return {players:[a,b],h2h:lifetimeHeadToHead(a,b,ad,bd)};
   };
+  load.roster=async players=>{const index=await getIndex();return players.map(p=>index.get(historyName(p.name))||null);};
+  return load;
 }

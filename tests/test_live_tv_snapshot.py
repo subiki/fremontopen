@@ -38,6 +38,16 @@ class TVTests(unittest.TestCase):
         self.people[1]=participant(2,"A*B",2)
         s=self.get([match(10,1,2,1)],stations({1:10}))
         self.assertEqual([p["name"] for p in s["tables"][0]["match"]["players"]],["Player 1","A*B"])
+    def test_standings_include_all_registered_players_and_tied_rank(self):
+        m=match(11,1,2,1,state="complete")
+        m["attributes"]["winner_id"]="1"
+        s=self.get([m])
+        self.assertEqual(len(s["standings"]),8)
+        self.assertEqual(s["standings"][0],{"name":"Player 1","rank":1})
+        self.assertEqual(s["standings"][-1],{"name":"Player 2","rank":8})
+        self.assertTrue(all(set(p)=={"name","rank"} for p in s["standings"]))
+        m["attributes"]["winner_id"]=None
+        self.assertTrue(all(p["rank"] is None for p in self.get([m])["standings"]))
     def test_resumed_main_entrypoint_no_network(self):
         resources={"matches":[match(10,1,2,1,state="complete")],
                    "participants":self.people,"stations":stations()}
