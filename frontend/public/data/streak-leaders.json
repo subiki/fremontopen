@@ -1,12 +1,12 @@
 {
   "schema_version": 3,
-  "generated_at": "2026-12-22T23:28:30.967098+00:00",
+  "generated_at": "2026-12-27T02:31:33.966059+00:00",
   "definitions": {
     "consecutive_titles": "Consecutive Saturday-Friday tournament weeks with at least one 1st-place finish. A missing tournament week breaks the streak; multiple wins in one week count once.",
     "consecutive_in_the_money": "Consecutive Saturday-Friday tournament weeks with at least one recorded payout or paid placement. A missing tournament week breaks the streak; multiple paid finishes in one week count once."
   },
   "source": {
-    "tournament_files": 277,
+    "tournament_files": 278,
     "players_with_appearances": 603,
     "manual_title_overrides": 1
   },
@@ -310,20 +310,20 @@
         "rank": 9
       },
       {
-        "player": "Jason Lambert",
+        "player": "Campbell Jackson",
         "streak": 1,
         "current": true,
-        "start_date": "2026-12-19T21:32:12.772Z",
-        "end_date": "2026-12-19T21:32:12.772Z",
+        "start_date": "2026-12-26T21:34:32.561Z",
+        "end_date": "2026-12-26T21:34:32.561Z",
         "events": [
           {
-            "tournament_id": 18873042,
-            "tournament_name": "4Bs 9 ball 12/19/26",
-            "date": "2026-12-19T21:32:12.772Z",
-            "game": "9-ball",
-            "url": "https://fremontopen.challonge.com/4bs9ball121926",
+            "tournament_id": 18885709,
+            "tournament_name": "4Bs 8 ball 12/26/26",
+            "date": "2026-12-26T21:34:32.561Z",
+            "game": "8-ball",
+            "url": "https://fremontopen.challonge.com/4bs8ball122626",
             "place": 1,
-            "amount": 115
+            "amount": 75
           }
         ],
         "rank": 10
