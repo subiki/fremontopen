@@ -52,3 +52,7 @@ API docs:
 - https://challonge.apidog.io/list-matches-23619745e0
 - https://challonge.apidog.io/list-stations-27937072e0
 - https://challonge.apidog.io/list-participants-23619749e0
+
+### Standings view
+
+The collector includes the sanitized full participant roster with provisional competition rank, using the same three provider resources already retrieved. The TV reads the archive index once and displays lifetime tournament appearances, ELO, race wins/losses and top-four finishes. Missing or ambiguous archive entries show a dash; rankings are provisional, not official final placements. The cycle rotates tables, standings (six players per page, cycling through all registered players), and up-next. Use `?view=standings` for standings-only pagination. Older snapshots without the roster skip standings rather than misrepresent partial players. No additional provider API calls per polling cycle.

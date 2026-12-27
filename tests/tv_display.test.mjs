@@ -12,7 +12,7 @@ test("top four available matches only; no rotating or invented slots",()=>{asser
 
 test("view modes selected once and cycle alternates without fetch or navigation",()=>{
  assert.equal(readMode(""),"tables");assert.equal(readMode("?view=next"),"next");assert.equal(readMode("?view=cycle"),"cycle");
- assert.equal(readMode("?view=bogus"),"tables");assert.equal(nextView("cycle","tables"),"next");assert.equal(nextView("cycle","next"),"tables");assert.equal(nextView("tables","next"),"tables");
+ assert.equal(readMode("?view=bogus"),"tables");assert.equal(nextView("cycle","tables"),"standings");assert.equal(nextView("cycle","next"),"tables");assert.equal(nextView("tables","next"),"tables");
 });
 test("strip trailing payment marks only",()=>{assert.equal(displayName("Jason Lambert*"),"Jason Lambert");assert.equal(displayName("Player ** "),"Player");assert.equal(displayName("A*B"),"A*B");assert.equal(displayName("Eric Horne"),"Eric Horne");});
 
@@ -61,7 +61,7 @@ const histAd={player:{name:"Player A"},head_to_head:[{opponent:"Player B",wins:3
 const histBd={player:{name:"Player B"},head_to_head:[{opponent:"Player A",wins:6,losses:3}]};
 test("published ELO and race records resolve exact normalized names only",()=>{
  const i=indexHistory(histIndex);
- assert.deepEqual(i.get(historyName(" PLAYER A* ")),{name:"Player A",elo:1560,wins:393,losses:357,detail:"/data/players/aaaaaaaaaaaa/detail.json"});
+ assert.deepEqual(i.get(historyName(" PLAYER A* ")),{name:"Player A",elo:1560,wins:393,losses:357,appearances:null,top4:null,detail:"/data/players/aaaaaaaaaaaa/detail.json"});
  assert.equal(i.get(historyName("Player")),undefined);
  const duplicate=indexHistory({...histIndex,players:[histA,{...histA,name:"PLAYER A"},histB]});
  assert.equal(duplicate.get("player a"),null);
@@ -82,4 +82,21 @@ test("archive uses one index and cached player detail files, no provider API",as
  const b=await loader([{name:"Player B"},{name:"Player A"}]);
  assert.deepEqual(a.h2h,{a:3,b:6});assert.deepEqual(b.h2h,{a:6,b:3});assert.equal(seen.length,3);
  assert.ok(seen.every(p=>p.startsWith("/data/")));
+});
+
+import {standingsRows,standingsPage} from "../frontend/public/tv/tv.mjs";
+test("full roster only, rank sorted with ties, six rows per page",()=>{
+ const standings=Array.from({length:15},(_,i)=>({name:"Player "+(i+1),rank:i<2?1:i+1})).reverse();
+ const rows=standingsRows({standings,participant_count:15});
+ assert.equal(rows.length,15);assert.equal(rows[0].rank,1);assert.equal(rows[1].rank,1);
+ assert.equal(standingsPage(rows,0).rows.length,6);assert.equal(standingsPage(rows,2).rows.length,3);
+ assert.equal(standingsPage(rows,3).index,0);
+ assert.deepEqual(standingsRows({standings:standings.slice(0,2),participant_count:15}),[]);
+ assert.equal(nextView("cycle","standings"),"next");assert.equal(readMode("?view=standings"),"standings");
+});
+test("career standings use the shared archive index, not detail files or provider calls",async()=>{
+ const seen=[];const loader=makeHistoryLoader(async path=>{seen.push(path);return {...histIndex,players:[{...histA,tournaments_played:82,top_4_finishes:30},histB]};});
+ const [a,b]=await loader.roster([{name:"Player A*"}, {name:"Unmatched"}]);
+ assert.equal(a.appearances,82);assert.equal(a.top4,30);assert.equal(b,null);
+ await loader.roster([{name:"Player A"}]);assert.deepEqual(seen,["/data/players-index.json"]);
 });

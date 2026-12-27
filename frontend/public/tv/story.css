@@ -189,3 +189,21 @@ button{font-size:clamp(15px,1.4vw,26px);padding:8px 12px}
  .queue-sparse .table-card .match-info .h2h{flex-basis:auto;margin-left:auto}
  .queue-sparse .table-card .match-id{margin-left:0}
 }
+
+/* Large, paginated standings: names and numbers share a single readable baseline. */
+.standings-view{min-height:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:8px;border:4px solid var(--ink);border-radius:26px 20px 24px 16px;background:var(--cream);padding:10px 14px;box-shadow:5px 6px var(--shadow)}
+.standings-title{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.standings-title h2{font-size:clamp(25px,min(3.5vw,6vh),64px)}
+#standings-page{font-size:clamp(14px,1.7vw,30px);white-space:nowrap}
+.rank-scroll{min-height:0;overflow:auto}
+.rank-table{width:100%;height:100%;border-collapse:separate;border-spacing:0 4px;table-layout:fixed;font-weight:900;font-size:clamp(22px,min(3vw,5vh),54px);text-align:center}
+.rank-table thead{font-size:clamp(14px,1.55vw,28px);color:#674936}
+.rank-table th:first-child{width:9%}.rank-table th:nth-child(2){width:33%}.rank-table th:nth-child(3){width:20%}.rank-table th:nth-child(4){width:12%}.rank-table th:nth-child(5){width:16%}.rank-table th:nth-child(6){width:10%}
+.rank-table tbody tr>*{background:var(--paper);border-block:2px solid var(--ink);padding:3px 6px}
+.rank-table tbody tr>*:first-child{border-left:2px solid var(--ink);border-radius:15px 0 0 15px}
+.rank-table tbody tr>*:last-child{border-right:2px solid var(--ink);border-radius:0 15px 15px 0}
+.rank-table .rank-name{text-align:left;overflow-wrap:anywhere;line-height:1.05}
+.rank-number{color:#205a41}.rank-stat{font-variant-numeric:tabular-nums;white-space:nowrap}
+.rank-table .leading>*{background:#bce6ac}
+.rank-caption{font-weight:800;color:#674936;margin:0;font-size:clamp(13px,1.4vw,23px)}
+@media(max-width:750px){.rank-table{min-width:660px;height:auto}.rank-table tbody tr>*{padding:10px 6px}.standings-title{flex-wrap:wrap}}

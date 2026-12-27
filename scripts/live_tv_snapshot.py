@@ -223,7 +223,9 @@ def project(participants, matches, stations, timestamp, calls):
             "progress": {"completed": completed, "total": len(matches)},
             "as_of": timestamp.isoformat(), "calls": calls,
             "refresh_seconds": INTERVAL, "phase": phase, "tables": [table_map[name] for name in TABLES],
-            "ready": ready, "pending_count": pending_count, "participant_count": len(players)}
+            "ready": ready, "pending_count": pending_count, "participant_count": len(players),
+            "standings": [{"name": p["name"], "rank": p.get("rank")} for p in sorted(players.values(),
+                          key=lambda p: (p.get("rank", 10**9), p["name"].casefold()))]}
 
 
 def publish(data, path, upload):

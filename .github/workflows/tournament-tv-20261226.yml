@@ -32,6 +32,8 @@ jobs:
           test "$(gh run view 52007839266 --repo subiki/fremontopen --json status --jq .status)" = completed
           test "$(gh run view 52022299811 --repo subiki/fremontopen --json headSha --jq .headSha)" = d8915b3d5f95f4c5a294a1a90e9c5fb904b1fc16
           test "$(gh run view 52022299811 --repo subiki/fremontopen --json status --jq .status)" = completed
+          test "$(gh run view 52026546141 --repo subiki/fremontopen --json headSha --jq .headSha)" = 158ddf63ee20d838a01789ab7e6fc9fb1fbc4c6a
+          test "$(gh run view 52026546141 --repo subiki/fremontopen --json status --jq .status)" = completed
           python - <<'PY'
           import os
           assert 204 <= int(os.environ['USED_BEFORE']) <= 647
@@ -66,7 +68,7 @@ jobs:
           PY
           # Persistent single-event lock: no automatic duplicate collector or quota reset.
           ssh -i ~/.ssh/id_ed25519 -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 \
-            "$DEPLOY_USER@$DEPLOY_HOST" "test -d '$DEPLOY_WEBROOT/tv' && test -d '$DEPLOY_WEBROOT/tv/.collector-20261226' && test -d '$DEPLOY_WEBROOT/tv/.collector-20261226/resume1' && test -d '$DEPLOY_WEBROOT/tv/.collector-20261226/resume2' && test -d '$DEPLOY_WEBROOT/tv/.collector-20261226/one-minute' && test -d '$DEPLOY_WEBROOT/tv/.collector-20261226/progress-banner' && mkdir '$DEPLOY_WEBROOT/tv/.collector-20261226/station-recovery'"
+            "$DEPLOY_USER@$DEPLOY_HOST" "test -d '$DEPLOY_WEBROOT/tv' && test -d '$DEPLOY_WEBROOT/tv/.collector-20261226' && test -d '$DEPLOY_WEBROOT/tv/.collector-20261226/resume1' && test -d '$DEPLOY_WEBROOT/tv/.collector-20261226/resume2' && test -d '$DEPLOY_WEBROOT/tv/.collector-20261226/one-minute' && test -d '$DEPLOY_WEBROOT/tv/.collector-20261226/progress-banner' && test -d '$DEPLOY_WEBROOT/tv/.collector-20261226/station-recovery' && mkdir '$DEPLOY_WEBROOT/tv/.collector-20261226/career-standings'"
       - name: Publish limited read-only tournament data
         env:
           USED_BEFORE: ${{ inputs.used_before }}
