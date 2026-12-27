@@ -8,16 +8,16 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; frame-src 'none'; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="robots" content="noindex,nofollow">
   <title>SIMULATED PREVIEW | 4B’s • Tournament TV</title>
-  <link rel="stylesheet" href="story.css?v=17">
-  <script type="module" src="tv.mjs?v=17"></script>
+  <link rel="stylesheet" href="story.css?v=18">
+  <script type="module" src="tv.mjs?v=18"></script>
 </head>
 <body>
   <main class="board">
     <header class="banner">
-      <div class="brand"><div class="ball" id="game-ball" aria-hidden="true"><span id="ball-number">8</span></div><div><p class="eyebrow">SIMULATED PREVIEW &bull; Fremont Open &bull; <span id="event-date">Sat, Dec 26, 2026</span><span class="view-descriptor"> &bull; <span id="view-label">Tables &amp; up next</span></span></p><h1 id="heading">8-BALL</h1></div></div>
+      <div class="brand"><div class="ball" id="game-ball" aria-hidden="true"><span id="ball-number">8</span></div><div><p class="eyebrow">Fremont Open &bull; 4B's Tavern &bull; <span id="event-date">Sat, Dec 26, 2026</span><span class="view-descriptor" hidden aria-hidden="true"> &bull; <span id="view-label">Tables &amp; up next</span></span></p><h1 id="heading">8-BALL</h1></div></div>
       <div class="event" id="race-info"><strong class="race" id="race-title">RACE 2&ndash;2</strong><span class="race-rules" id="race-rules">A side 2 &bull; B side 2 &bull; Loser breaks</span></div>
       <div id="result-heading" class="event result-heading" hidden><strong>TOURNAMENT COMPLETE</strong><a id="full-bracket" class="bracket-link" href="https://fremontopen.challonge.com/4bs8ball122626" target="_blank" rel="noopener noreferrer" hidden>View full bracket &#8599;</a></div>
-      <div class="banner-actions"><a class="full preview-switch" href="?view=tables">Tables</a><a class="full preview-switch" href="?view=standings">Standings</a><a class="full preview-switch" href="?view=cycle">Rotate</a><a hidden id="bracket-shortcut" href="https://fremontopen.challonge.com/4bs8ball122626" target="_blank" rel="noopener noreferrer" aria-label="Open current tournament bracket"><img class="bracket-qr" src="bracket-qr.svg" alt="QR code to open the current tournament bracket"><span>Bracket</span></a><button class="full" id="fullscreen" type="button" aria-pressed="false">Full screen</button></div>
+      <div class="banner-actions"><a id="bracket-shortcut" href="/tv/bracket.html" target="_blank" rel="noopener noreferrer" aria-label="Open actual current tournament bracket (not simulated)" title="QR links to the actual current tournament"><img class="bracket-qr" src="bracket-qr.svg" alt="QR code to open the current tournament bracket"><span>Bracket</span></a><button class="full" id="fullscreen" type="button" aria-pressed="false">Full screen</button></div>
       <div class="progress-row"><strong id="progress-label">Tournament progress</strong><progress id="bracket-progress" max="100" aria-label="Bracket completion"></progress><strong id="progress-percent">--%</strong></div>
     </header>
     <div class="main-grid" id="combined-view">
@@ -42,6 +42,7 @@
       <span id="as-of">Simulated scores; real career stats</span>
       <span id="tournament-count"></span>
       <span class="history-caption">ELO &amp; lifetime races: Fremont Open archive · H2H top/bottom</span>
+      <nav class="preview-nav" aria-label="Preview slide selection"><a class="preview-switch" href="?view=tables">Tables</a><a class="preview-switch" href="?view=standings">Standings</a><a class="preview-switch" href="?view=cycle">Rotate</a></nav>
       <span class="source">Preview only • no TV interaction needed</span>
     </footer>
   </main>
