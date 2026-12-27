@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "events": [
+    {
+      "slug": "4bs8ball122626",
+      "starts_at": "2026-12-26T12:00:00-08:00",
+      "collection_start": "2026-12-26T12:45:00-08:00",
+      "collection_end": "2026-12-26T19:00:00-08:00",
+      "ball": 8, "race_a": 2, "race_b": 2, "break_rule": "Loser breaks",
+      "archived": true
+    }
+  ]
+}

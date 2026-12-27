@@ -1,0 +1,74 @@
+name: Weekly tournament TV collector
+on:
+  workflow_dispatch:
+    inputs:
+      event:
+        description: 'Verified event slug in the committed TV event registry'
+        required: true
+        type: string
+      approved_cap:
+        description: 'Explicitly approved maximum cumulative API requests (3-650)'
+        required: true
+        type: number
+permissions:
+  contents: read
+concurrency:
+  group: tv-collector-weekly
+  cancel-in-progress: false
+jobs:
+  collect:
+    if: github.run_attempt == 1 && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 480
+    env:
+      TV_EVENT: ${{ inputs.event }}
+      TV_CAP: ${{ inputs.approved_cap }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Validate registry and exact permitted collection window
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os
+          from scripts.live_tv_snapshot import load_event_catalog, utcnow
+          e,start,end=load_event_catalog(os.environ["TV_EVENT"],"frontend/public/tv/events.json")
+          assert start<=utcnow()<end
+          assert 3<=int(os.environ["TV_CAP"])<=650
+          PY
+      - name: Run offline regression checks
+        run: |
+          python -m unittest tests/test_live_tv_snapshot.py
+          node --test tests/tv_display.test.mjs
+      - name: Acquire single event lock using existing hosting access
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_WEBROOT: ${{ secrets.DEPLOY_WEBROOT }}
+        run: |
+          set -euo pipefail
+          test -n "$SSH_PRIVATE_KEY" && test -n "$DEPLOY_HOST" && test -n "$DEPLOY_USER" && test -n "$DEPLOY_WEBROOT"
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts
+          # Registry validation precedes this shell-safe slug use.
+          # Existing snapshot or lock fails closed; no quota reset or automatic resume.
+          ssh -i ~/.ssh/id_ed25519 -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 \
+            "$DEPLOY_USER@$DEPLOY_HOST" "test -d '$DEPLOY_WEBROOT/tv' && test ! -e '$DEPLOY_WEBROOT/tv/live-$TV_EVENT.json' && mkdir '$DEPLOY_WEBROOT/tv/.collector-$TV_EVENT'"
+      - name: Collect and publish sanitized snapshots read-only
+        env:
+          CHALLONGE_API_KEY: ${{ secrets.CHALLONGE_API_KEY }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_WEBROOT: ${{ secrets.DEPLOY_WEBROOT }}
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/upload-tv" <<'SH'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          rsync -a --timeout=30 -e "ssh -i $HOME/.ssh/id_ed25519 -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15" \
+            -- "$1" "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_WEBROOT/tv/live-$TV_EVENT.json"
+          SH
+          chmod 700 "$RUNNER_TEMP/upload-tv"
+          python scripts/live_tv_snapshot.py --event "$TV_EVENT" --cap "$TV_CAP" --upload "$RUNNER_TEMP/upload-tv" --output "$RUNNER_TEMP/live-$TV_EVENT.json"

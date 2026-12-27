@@ -7,22 +7,23 @@
   <meta name="theme-color" content="#399f99">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; frame-src 'none'; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>4B’s • Tournament TV</title>
-  <link rel="stylesheet" href="story.css?v=13">
-  <script type="module" src="tv.mjs?v=14"></script>
+  <link rel="stylesheet" href="story.css?v=16">
+  <script type="module" src="tv.mjs?v=16"></script>
 </head>
 <body>
   <main class="board">
     <header class="banner">
-      <div class="brand"><div class="ball" id="game-ball" aria-hidden="true"><span id="ball-number">8</span></div><div><p class="eyebrow">Fremont Open &bull; 4B's Tavern &bull; <span id="view-label">Tables &amp; up next</span></p><h1 id="heading">8-BALL</h1></div></div>
+      <div class="brand"><div class="ball" id="game-ball" aria-hidden="true"><span id="ball-number">8</span></div><div><p class="eyebrow">Fremont Open &bull; 4B's Tavern &bull; <span id="event-date">Sat, Dec 26, 2026</span><span class="view-descriptor"> &bull; <span id="view-label">Tables &amp; up next</span></span></p><h1 id="heading">8-BALL</h1></div></div>
       <div class="event" id="race-info"><strong class="race" id="race-title">RACE 2&ndash;2</strong><span class="race-rules" id="race-rules">A side 2 &bull; B side 2 &bull; Loser breaks</span></div>
       <div id="result-heading" class="event result-heading" hidden><strong>TOURNAMENT COMPLETE</strong><a id="full-bracket" class="bracket-link" href="https://fremontopen.challonge.com/4bs8ball122626" target="_blank" rel="noopener noreferrer" hidden>View full bracket &#8599;</a></div>
-      <button class="full" id="fullscreen" type="button" aria-pressed="false">Full screen</button>
+      <div class="banner-actions"><a id="bracket-shortcut" href="https://fremontopen.challonge.com/4bs8ball122626" target="_blank" rel="noopener noreferrer" aria-label="Open current tournament bracket"><img class="bracket-qr" src="bracket-qr.svg" alt="QR code to open the current tournament bracket"><span>Bracket</span></a><button class="full" id="fullscreen" type="button" aria-pressed="false">Full screen</button></div>
       <div class="progress-row"><strong id="progress-label">Tournament progress</strong><progress id="bracket-progress" max="100" aria-label="Bracket completion"></progress><strong id="progress-percent">--%</strong></div>
     </header>
     <div class="main-grid" id="combined-view">
       <section class="section" aria-labelledby="tables-heading">
         <h2 id="tables-heading">At the tables</h2>
         <div class="tables" id="tables"><p class="empty">Connecting to tournament…</p></div>
+        <div class="released-tables" id="released-tables" hidden></div>
       </section>
       <section class="section queue-section" aria-labelledby="queue-heading">
         <h2 id="queue-heading">Up next <span id="queue-count"></span></h2>
@@ -30,10 +31,9 @@
         <div id="more" class="more"></div>
       </section>
     </div>
-    <section id="large-view" class="large-view" aria-label="Four next available matches" hidden><div id="large-queue" class="large-queue" aria-live="polite"><p class="large-empty">Waiting for tournament data…</p></div></section>
     <section id="standings-view" class="standings-view" aria-labelledby="standings-heading" hidden>
       <div class="standings-title"><h2 id="standings-heading">Tournament rankings</h2><strong id="standings-page"></strong></div>
-      <div class="rank-scroll"><table class="rank-table"><thead><tr><th scope="col">Rank</th><th scope="col">Player</th><th scope="col">Appearances</th><th scope="col">ELO</th><th scope="col">Race W-L</th><th scope="col">Top 4</th></tr></thead><tbody id="standings-rows"></tbody></table></div>
+      <div class="rank-columns" id="rank-columns"><table class="rank-table" aria-label="First half of standings"><thead><tr><th scope="col">Rank</th><th scope="col">Player</th><th scope="col" title="Today race wins and losses">Today W-L</th><th scope="col" title="Lifetime tournament appearances">Apps</th><th scope="col">ELO</th><th scope="col" title="Lifetime race wins and losses">Life W-L</th><th scope="col">Top 4</th></tr></thead><tbody id="standings-rows"></tbody></table><table class="rank-table" aria-label="Second half of standings"><thead><tr><th scope="col">Rank</th><th scope="col">Player</th><th scope="col" title="Today race wins and losses">Today W-L</th><th scope="col" title="Lifetime tournament appearances">Apps</th><th scope="col">ELO</th><th scope="col" title="Lifetime race wins and losses">Life W-L</th><th scope="col">Top 4</th></tr></thead><tbody id="standings-rows-right"></tbody></table></div>
       <p class="rank-caption" id="rank-caption">Rank is provisional today. All other stats are lifetime Fremont Open archive totals, through the last published event. &nbsp; &ndash; = unavailable.</p>
     </section>
     <footer>
