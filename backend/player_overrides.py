@@ -37,6 +37,11 @@ def normalize_player_override(name: str, data: Dict[str, Any]) -> Dict[str, Any]
     if rating is not None:
         row["fargo"] = rating
 
+    # Dr. Cues exposes a numerical Fargo ID; retain its namespace separately.
+    numeric_id = str(data.get("fargo_numeric_id") or "").strip()
+    if numeric_id.isascii() and numeric_id.isdigit() and int(numeric_id)>0:
+        row["fargo_numeric_id"] = numeric_id
+
     for source_key, target_key in (
         ("fargo_id", "fargo_id"),
         ("player_id", "fargo_id"),

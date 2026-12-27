@@ -237,6 +237,11 @@ def _source_row_to_override(row: Dict[str, Any], now: str, source_label: str) ->
     fargo_id = _first_present(normalized, ID_COLUMNS)
     if fargo_id not in (None, ""):
         data["fargo_id"] = fargo_id
+    if normalized.get("fargo_numeric_id") not in (None, ""):
+        numeric_id = str(normalized["fargo_numeric_id"]).strip()
+        if not numeric_id.isascii() or not numeric_id.isdigit() or int(numeric_id)<=0:
+            return None
+        data["fargo_numeric_id"] = numeric_id
     return normalize_player_override(name, data)
 
 
@@ -300,13 +305,21 @@ def refresh_fargo_overrides(
         if old_id and new_id and old_id != new_id:
             ambiguous.append(canonical_name)
             continue
+        numeric = override.get("fargo_numeric_id")
+        old_numeric = str(existing.get("fargo_numeric_id") or "").strip()
+        if numeric and ((old_numeric and old_numeric != numeric) or any(
+            name != canonical_name and str(p.get("fargo_numeric_id") or "").strip() == numeric
+            for name, p in players.items()
+        )):
+            ambiguous.append(canonical_name)
+            continue
         old_date = str(existing.get("fargo_updated_at") or "")[:10]
         new_date = str(override.get("fargo_updated_at") or "")[:10]
         if old_date and new_date and new_date < old_date:
             ambiguous.append(canonical_name)
             continue
         players[canonical_name] = {**existing, **{k: v for k, v in override.items() if k != "name"}}
-        matched.append({"player": canonical_name, "fargo": override.get("fargo"), "fargo_id": override.get("fargo_id")})
+        matched.append({"player": canonical_name, "fargo": override.get("fargo"), "fargo_id": override.get("fargo_id"), **({"fargo_numeric_id": numeric} if numeric else {})})
 
     duplicate_fargo_ids: Dict[str, List[str]] = {}
     for name, data in players.items():
