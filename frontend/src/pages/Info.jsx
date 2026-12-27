@@ -2,6 +2,7 @@ import {
   ArrowSquareOut,
   CalendarDots,
   DiscordLogo,
+  Television,
   MapPin,
   Money,
   ShieldCheck,
@@ -22,6 +23,12 @@ const actionLinks = [
     href: "https://www.google.com/maps/search/?api=1&query=4300+Leary+Way+NW+Seattle+WA+98107",
     icon: MapPin,
     testid: "join-directions-link",
+  },
+  {
+    label: "TV Dashboard",
+    href: "/tv/",
+    icon: Television,
+    testid: "join-tv-link",
   },
   {
     label: "Join Discord",
@@ -84,7 +91,7 @@ export default function Info() {
               level. Show up during the signup window, check in with the tournament director, and
               be ready to play at 1:00 PM.
             </p>
-            <div className="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-3">
               {actionLinks.map((link) => (
                 <a
                   key={link.href}

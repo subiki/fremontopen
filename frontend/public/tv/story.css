@@ -267,3 +267,15 @@ button{font-size:clamp(15px,1.4vw,26px);padding:8px 12px}
  .rank-columns .rank-table tbody tr>*{line-height:1.08}
  .rank-columns[data-dense="true"] .rank-table tbody tr>*{padding-block:1px}
 }
+
+/* The review-only page is unmistakable and offers direct slide selection. */
+[data-tv-preview] .banner .eyebrow {color:#8f231c;font-weight:900}
+[data-tv-preview] .preview-switch{text-decoration:none;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;min-height:2.5rem;font-size:.85rem;padding:.55rem .7rem}
+[data-tv-preview] .banner-actions {flex-wrap:wrap;justify-content:flex-end}
+[data-tv-preview] #bracket-shortcut {display:none!important}
+[data-tv-preview] .banner {border-color:#8f231c}
+[data-tv-preview] .status {background:#ffdc9b;color:#72241c}
+[data-tv-preview] .preview-switch{border:1.5px solid #422e20;border-radius:.45rem;background:#ffd583;color:#291a0f;font-weight:800;padding:.35rem .55rem;min-height:2.25rem}
+[data-tv-preview] .preview-switch:hover,[data-tv-preview] .preview-switch:focus-visible{background:#fff2b6;outline:2px solid #8f231c}
+[data-tv-preview] .banner-actions{gap:.35rem}
+[data-tv-preview] .view-descriptor{display:none}

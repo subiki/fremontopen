@@ -87,3 +87,24 @@ The importer preserves the supplied observation date and blocks older
 overrides. Revalidate against the fresh player index before publishing.
 Do not activate the scheduled source until access, quota and publication rights
 are confirmed. This remains optional; existing tournament refresh is independent.
+
+### Jojo daily review worker
+
+Use the user-only Windows Task Scheduler job at 06:15 Pacific, outside Jojo's
+Windows Update maintenance. No new outbound access, no service credentials,
+no admin rights and no provider requests. Drop only the authorized CSV,
+reviewed crosswalk, and fresh public player index into the worker input
+directory. The worker writes a single local report per input SHA-256
+combination, proposes up to 20 oldest-first changes and holds discrepancies.
+The Windows adapter mirrors the Python review gate without new dependencies.
+Do not use it to scrape or bypass provider access policies.
+
+```powershell
+.\scripts\install-jojo-fargo-review.ps1
+Get-ScheduledTask -TaskName FremontOpen-FargoReview
+Get-Content "$env:LOCALAPPDATA\FremontOpen\FargoReview\status.json"
+```
+
+No inputs means the task records a waiting state; nothing is published.
+Keep inputs/reports private, and transfer authorized exports by a reviewed
+ingress path. Publish only through the existing independently reviewed import.
