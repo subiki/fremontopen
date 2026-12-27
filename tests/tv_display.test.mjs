@@ -162,3 +162,29 @@ test("all referenced UI controls exist and only two slide panels",()=>{
  assert.ok(html.includes('id="released-tables"'));
  assert.ok(html.includes('id="standings-rows-right"'));
 });
+
+import {PREVIEW_EVENT,PREVIEW_NAMES,createPreviewSnapshot} from "../frontend/public/tv/preview-fixture.mjs";
+test("preview is a separate 16-player synthetic bracket with no duplicated players",()=>{
+ const d=createPreviewSnapshot(Date.parse("2026-12-26T23:00:00Z"));
+ assert.ok(isValid(d,PREVIEW_EVENT.slug));
+ assert.equal(d.participant_count,16);
+ assert.equal(d.tables.length,4);assert.equal(d.ready.length,4);
+ const matches=[...d.tables.map(t=>t.match),...d.ready];
+ assert.equal(new Set(matches.flatMap(m=>m.players.map(p=>p.name))).size,16);
+ assert.equal(d.tables.filter(t=>t.match.round>0).length,2);
+ assert.equal(d.ready.filter(m=>m.round<0).length,2);
+ assert.equal(d.standings.reduce((sum,p)=>sum+p.today_wins,0),8);
+ assert.equal(d.standings.reduce((sum,p)=>sum+p.today_losses,0),8);
+ assert.equal(d.progress.completed,8);
+ assert.ok(!isValid(d,TOURNAMENT));
+ const archive=JSON.parse(readFileSync(new URL("../frontend/public/data/players-index.json",import.meta.url),"utf8"));
+ assert.ok(PREVIEW_NAMES.every(n=>archive.players.some(p=>p.name===n)));
+});
+test("preview page opt-in only, named simulation and not indexed; Join links live",()=>{
+ const preview=readFileSync(new URL("../frontend/public/tv/preview.html",import.meta.url),"utf8");
+ const live=readFileSync(new URL("../frontend/public/tv/index.html",import.meta.url),"utf8");
+ const join=readFileSync(new URL("../frontend/src/pages/Info.jsx",import.meta.url),"utf8");
+ assert.ok(preview.includes('data-tv-preview="true"') && preview.includes("SIMULATED PREVIEW") && preview.includes("noindex,nofollow"));
+ assert.ok(!live.includes("data-tv-preview"));
+ assert.ok(join.includes('label: "TV Dashboard"')&&join.includes('href: "/tv/"'));
+});

@@ -111,7 +111,8 @@ export function todayRecord(p){
 
 function init(doc, win) {
   const el = id => doc.getElementById(id);
-  let snapshot = null, selected=FALLBACK, manifestCheck=0;
+  const preview=doc.documentElement.dataset.tvPreview==="true";
+  let snapshot = null, selected=FALLBACK, manifestCheck=0, previewFixture=null;
   const requested=new URLSearchParams(win.location.search).get("event");
   const mode=readMode(win.location.search);
   let view=mode==="cycle"?"tables":mode;
@@ -286,7 +287,8 @@ function init(doc, win) {
     const finished=effectiveMode(mode,snapshot,selected.slug)==="standings"&&snapshot?.phase==="complete";
     el("full-bracket").hidden=!finished;
     el("full-bracket").href=bracketUrl(selected);
-    el("bracket-shortcut").href=bracketUrl(selected);
+    el("bracket-shortcut").href=preview?"/tv/":bracketUrl(selected);
+    el("bracket-shortcut").hidden=preview;
     doc.querySelector(".board").dataset.view=view;
     el("race-info").hidden=finished;
     el("result-heading").hidden=!finished;
@@ -294,7 +296,7 @@ function init(doc, win) {
     const official=finished&&(snapshot.rank_source==="challonge-final"||verifiedFinalRows(snapshot)!==null);
     el("rank-caption").textContent=finished
       ? (official?"Official Challonge placements. Career stats from Fremont Open archive.":"Provisional bracket placements; official placements in full bracket. Career stats from Fremont Open archive.")
-      : "A = winners side; B = losers side; X = eliminated. Ranks provisional. Career stats from Fremont Open archive.";
+      : (preview?"SIMULATED event results. A = winners; B = losers. Career stats from Fremont Open archive.":"A = winners side; B = losers side; X = eliminated. Ranks provisional. Career stats from Fremont Open archive.");
 
     el("combined-view").hidden=view!=="tables";
     el("standings-view").hidden=view!=="standings";
@@ -304,8 +306,8 @@ function init(doc, win) {
   }
   function renderBanner(){
     const e=eventConfig(snapshot||{event:selected}), p=bracketProgress(snapshot);
-    el("event-date").textContent=eventDate(selected);
-    el("bracket-shortcut").setAttribute("href",bracketUrl(selected));
+    el("event-date").textContent=(preview?"DEMO DATE: ":"")+eventDate(selected);
+    el("bracket-shortcut").setAttribute("href",preview?"/tv/":bracketUrl(selected));
     el("full-bracket").setAttribute("href",bracketUrl(selected));
     el("heading").textContent=e.ball+"-BALL";
     el("ball-number").textContent=e.ball;
@@ -319,6 +321,7 @@ function init(doc, win) {
   function setStatus() {
     renderBanner();
     const status=el("status");
+    if(preview){status.textContent="SIMULATION";status.className="status stale";el("as-of").textContent="Hypothetical results; real career stats";el("tournament-count").textContent=snapshot?snapshot.participant_count+" sample players":"";return;}
     const label=freshness(snapshot,Date.now(),selected.slug);
     status.textContent=label==="Stale"?"STALE":label==="Finished"?"COMPLETE":label==="Updated"?"LIVE":label;
     status.className="status "+(label==="Stale"?"stale":label==="Updated"||label==="Finished"?"fresh":"");
@@ -327,6 +330,11 @@ function init(doc, win) {
   async function check() {
     if(busy)return;busy=true;
     try{
+      if(preview){
+        if(!previewFixture)previewFixture=await import("./preview-fixture.mjs?v=1");
+        if(!snapshot){selected=previewFixture.PREVIEW_EVENT;snapshot=previewFixture.createPreviewSnapshot();renderView();renderTables();renderQueue();renderStandings();updateHistory();updateStandings();}
+        setStatus();return;
+      }
       if(Date.now()>=manifestCheck){
         manifestCheck=Date.now()+60000;
         try{
