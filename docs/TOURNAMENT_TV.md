@@ -56,3 +56,7 @@ API docs:
 ### Standings view
 
 The collector includes the sanitized full participant roster with provisional competition rank, using the same three provider resources already retrieved. The TV reads the archive index once and displays lifetime tournament appearances, ELO, race wins/losses and top-four finishes. Missing or ambiguous archive entries show a dash; rankings are provisional, not official final placements. The cycle rotates tables, standings (six players per page, cycling through all registered players), and up-next. Use `?view=standings` for standings-only pagination. Older snapshots without the roster skip standings rather than misrepresent partial players. No additional provider API calls per polling cycle.
+
+### Finished events
+
+A validated complete snapshot overrides all requested live views, including fixed tables or next URLs, and pages through standings every 20 seconds. The results banner links directly to the official event bracket. The ranks are computed from completed matches, not official provider placements; lifetime stats remain archived. No extra Challonge calls are needed.

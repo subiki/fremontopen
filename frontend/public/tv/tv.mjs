@@ -78,6 +78,10 @@ export function nextView(mode,current) {
   return mode==="cycle" ? ({tables:"standings",standings:"next",next:"tables"}[current]||"tables") : mode;
 }
 
+// Completed snapshots override every requested live view, including fixed URLs.
+export function effectiveMode(mode,data){
+  return isValid(data)&&data.phase==="complete"?"standings":mode;
+}
 export const STANDINGS_PAGE_SIZE=6;
 export function standingsRows(data){
   if(!Array.isArray(data?.standings)||data.standings.length!==data.participant_count||
@@ -231,10 +235,16 @@ function init(doc, win) {
     }).catch(()=>rankRetry=Date.now()+60000).finally(()=>rankPending=false);
   }
   function renderView(){
+    const finished=effectiveMode(mode,snapshot)==="standings"&&snapshot?.phase==="complete";
+    el("full-bracket").hidden=!finished;
+    el("race-info").hidden=finished;
+    el("result-heading").hidden=!finished;
+    el("standings-heading").textContent=finished?"Tournament results":"Tournament rankings";
+    el("rank-caption").textContent=finished?"Ranks calculated from completed matches; official placements in full bracket. Career stats from Fremont Open archive.": "Rank is provisional today. Other stats are lifetime Fremont Open archive totals through the last published event.";
     el("combined-view").hidden=view!=="tables";
     el("large-view").hidden=view!=="next";
     el("standings-view").hidden=view!=="standings";
-    el("view-label").textContent=view==="standings"?"Tournament rankings":view==="next"?"UP NEXT":"Tables & up next";
+    el("view-label").textContent=view==="standings"?(finished?"Tournament complete":"Tournament rankings"):view==="next"?"UP NEXT":"Tables & up next";
     if(view==="standings")renderStandings();
     fitPlayerNames();
   }
@@ -265,7 +275,11 @@ function init(doc, win) {
       const data=await response.json();
       if(!isValid(data))throw new Error("Invalid snapshot");
       const signature=JSON.stringify([data.tables,data.ready,data.phase,data.event,data.standings]);
+      const wasComplete=snapshot?.phase==="complete";
       snapshot=data;
+      if(effectiveMode(mode,snapshot)==="standings"&&snapshot.phase==="complete"){
+        if(!wasComplete){view="standings";rankPage=0;rankSeen=true;renderView();}
+      }else if(wasComplete){view=mode==="cycle"?"tables":mode;rankPage=0;rankSeen=view==="standings";renderView();}
       if(signature!==lastSignature){lastSignature=signature;renderTables();renderQueue();renderStandings();fitPlayerNames();}
       updateHistory();updateStandings();
     }catch(e){if(!snapshot){el("status").textContent="Waiting for first verified snapshot";el("status").className="status stale";return;}}
@@ -277,9 +291,11 @@ function init(doc, win) {
   full.addEventListener("click",async()=>{try{if(doc.fullscreenElement)await doc.exitFullscreen();else await doc.documentElement.requestFullscreen();}catch{full.textContent="Use browser full screen";}});
   doc.addEventListener("fullscreenchange",()=>{full.setAttribute("aria-pressed",String(Boolean(doc.fullscreenElement)));full.textContent=doc.fullscreenElement?"⛶ Exit full screen":"⛶ Full screen";});
   renderView();check();win.setInterval(check,CYCLE);win.setInterval(()=>{if(snapshot)setStatus();},15000);
-  if(mode==="cycle"||mode==="standings")win.setInterval(()=>{
-    let next=nextView(mode,view);
-    if(mode==="cycle"&&next==="standings"&&!standingsRows(snapshot).length)next="next";
+  win.setInterval(()=>{
+    const currentMode=effectiveMode(mode,snapshot);
+    if(currentMode!=="cycle"&&currentMode!=="standings")return;
+    let next=nextView(currentMode,view);
+    if(currentMode==="cycle"&&next==="standings"&&!standingsRows(snapshot).length)next="next";
     if(next==="standings"){if(rankSeen)rankPage++;rankSeen=true;}
     view=next;renderView();
   },20000);

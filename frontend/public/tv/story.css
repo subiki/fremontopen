@@ -207,3 +207,9 @@ button{font-size:clamp(15px,1.4vw,26px);padding:8px 12px}
 .rank-table .leading>*{background:#bce6ac}
 .rank-caption{font-weight:800;color:#674936;margin:0;font-size:clamp(13px,1.4vw,23px)}
 @media(max-width:750px){.rank-table{min-width:660px;height:auto}.rank-table tbody tr>*{padding:10px 6px}.standings-title{flex-wrap:wrap}}
+
+/* A finished event is a results board, not a rotating empty match board. */
+.result-heading strong{font:900 clamp(24px,min(3.3vw,6vh),64px) Georgia,serif;line-height:1.02;text-align:center;color:#205a41}
+.bracket-link{display:inline-block;color:var(--ink);font-weight:900;font-size:clamp(15px,1.8vw,32px);text-decoration:underline;text-underline-offset:3px}
+.bracket-link:focus-visible{outline:4px solid #205a41;outline-offset:4px}
+@media(max-width:750px){.result-heading strong{text-align:left}}
