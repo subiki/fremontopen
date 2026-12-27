@@ -87,6 +87,8 @@ try {
     $ordered = @($selected | Sort-Object priority,@{Expression={$_.player.name}})
     $batch = @($ordered | Select-Object -First 20 | Select-Object provider_id,observed_at,previous_rating,previous_robustness,player)
     $report = [ordered]@{mode='offline-review-only';source='Dr. Cues';input_sha256=$key;selected=@($batch);deferred=[Math]::Max(0,$ordered.Count-$batch.Count);held=@($held);import_rows=@($batch | ForEach-Object {$_.player})}
+    $finalHash = (($paths | ForEach-Object { (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash }) -join '-')
+    if ($finalHash -ne $hash) { throw 'Inputs changed during review; retry on the next run.' }
     $temp = "$reportPath.tmp"
     $report | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $temp -Encoding UTF8
     Move-Item -LiteralPath $temp -Destination $reportPath
