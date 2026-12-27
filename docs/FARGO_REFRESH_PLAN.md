@@ -55,3 +55,35 @@ Refresh player Fargo ratings about once per month, store the Fargo number on the
 - Which FargoRate access path is permitted for Fremont Open use and publication? Confirm with FargoRate support; no authorized feed currently configured.
 - Should Fargo values be public on the static site, or only used internally for dedupe and tournament reporting? public
 - Who owns monthly review of unmatched and ambiguous players? try again next month until a fargo number appears
+
+## Dr. Cues candidate source (issue #458)
+
+Dr. Cues' public player lookup displays a numerical provider ID, name, state,
+Fargo rating and robustness. It is not proof that its numerical ID is equivalent
+to our existing Fargo UUID. Automated collection and republication are not
+enabled; obtain permission and a supported export/API before using live data.
+
+The offline review adapter needs only competitive data from an authorized
+local CSV with columns:
+`provider_id,name,state,rating,robustness,observed_at` (date YYYY-MM-DD).
+The separate reviewed crosswalk is a JSON object keyed by the provider's
+numeric ID, with `reviewed: true`, canonical `name`, `state`, and existing
+`fargo_id` UUID. Keep the crosswalk and input outside the public site, and never
+include contact details.
+
+```powershell
+python backend/drcues_review.py --input authorized-export.csv --crosswalk reviewed-crosswalk.json --players frontend/public/data/players-index.json --output review.json
+```
+
+The report selects up to 20 changes, oldest existing observation first, with
+previous rating, robustness, observation date, held reasons and deferred count.
+It rejects conflicting/duplicate IDs, mismatched names/states, invalid values,
+non-increasing observation dates and reductions in robustness requiring review.
+A previously unknown or ambiguous identity must be explicitly resolved; no
+automatic new associations. The adapter never connects to a provider or
+changes ratings. The operator may extract the reviewed `import_rows` array
+into a JSON file and use the existing importer with `--dry-run` first.
+The importer preserves the supplied observation date and blocks older
+overrides. Revalidate against the fresh player index before publishing.
+Do not activate the scheduled source until access, quota and publication rights
+are confirmed. This remains optional; existing tournament refresh is independent.

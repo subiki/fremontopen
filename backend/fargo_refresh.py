@@ -16,7 +16,7 @@ import time
 import urllib.parse
 import urllib.request
 import urllib.robotparser
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any, Dict, Iterable, List
@@ -215,6 +215,17 @@ def _source_row_to_override(row: Dict[str, Any], now: str, source_label: str) ->
     if not name or rating is None:
         return None
 
+    # Preserve the actual date from a reviewed offline export, if provided.
+    observed = normalized.get("observed_at")
+    if observed not in (None, ""):
+        try:
+            observed_day = date.fromisoformat(str(observed))
+        except (ValueError, TypeError):
+            return None
+        if observed_day > datetime.fromisoformat(now).date():
+            return None
+        now = observed_day.isoformat()
+
     data: Dict[str, Any] = {
         "fargo": rating,
         "source": source_label,
@@ -287,6 +298,11 @@ def refresh_fargo_overrides(
         old_id = str(existing.get("fargo_id") or "").strip().casefold()
         new_id = str(override.get("fargo_id") or "").strip().casefold()
         if old_id and new_id and old_id != new_id:
+            ambiguous.append(canonical_name)
+            continue
+        old_date = str(existing.get("fargo_updated_at") or "")[:10]
+        new_date = str(override.get("fargo_updated_at") or "")[:10]
+        if old_date and new_date and new_date < old_date:
             ambiguous.append(canonical_name)
             continue
         players[canonical_name] = {**existing, **{k: v for k, v in override.items() if k != "name"}}
