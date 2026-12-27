@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {roundLabel,matchLabel,bracketSide,matchRace,isValid,freshness,nextMatches,readMode,nextView,displayName,eventConfig,bracketProgress,SNAPSHOT,TOURNAMENT} from "../frontend/public/tv/tv.mjs";
+import {roundLabel,matchLabel,bracketSide,matchRace,tablePresentation,isValid,freshness,nextMatches,readMode,nextView,displayName,eventConfig,bracketProgress,SNAPSHOT,TOURNAMENT} from "../frontend/public/tv/tv.mjs";
 const data={schema:1,tournament:TOURNAMENT,as_of:"2026-12-26T21:00:00Z",refresh_seconds:300,phase:"active",
 tables:[1,2,3,4].map(i=>({table:"Table "+i,status:"available",match:null})),ready:[]};
 test("only first-party static snapshot",()=>assert.equal(SNAPSHOT,"live-4bs8ball122626.json"));
@@ -44,4 +44,11 @@ test("each match has its own side and configured race to win",()=>{
  assert.equal(matchRace({round:-2},event),"B SIDE · RACE TO 3");
  assert.equal(matchRace({round:0},event),"SIDE TBD · RACE TBD");
  assert.equal(matchRace({round:1},{race_a:null}),"A SIDE · RACE TBD");
+});
+
+test("tables removed from tournament rotation are open for casual play only",()=>{
+ assert.deepEqual(tablePresentation({status:"waiting",match:null,reason:"not_listed"}),{style:"free-play",badge:"OPEN PLAY",message:"Open to play",detail:"Outside tournament rotation"});
+ assert.equal(tablePresentation({status:"available",match:null}).message,"Awaiting next match");
+ assert.equal(tablePresentation({status:"waiting",match:null}).badge,"waiting");
+ assert.equal(tablePresentation({status:"assigned",reason:"not_listed",match:{}}).badge,"assigned");
 });
