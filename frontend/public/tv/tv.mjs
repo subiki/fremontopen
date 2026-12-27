@@ -1,6 +1,7 @@
 import {FALLBACK,selectEvent,snapshotName,bracketUrl} from "./events.mjs?v=1";
 import {verifiedFinalRows} from "./verified-standings.mjs?v=2";
 import {makeHistoryLoader,historyPairKey} from "./history.mjs?v=2";
+import {matchPrediction} from "./race-prediction.mjs?v=1";
 // The TV polls only Fremont Open's same-origin sanitized static snapshot.
 // All provider REST traffic is collected centrally; no iframe, no credentials.
 export const TOURNAMENT = "4bs8ball122626";
@@ -158,6 +159,22 @@ function init(doc, win) {
     n.append(player(m.players[0],stats?.players[0]),node("span","vs","vs"),player(m.players[1],stats?.players[1]));
     return n;
   }
+  function predictionBar(m) {
+    const p=matchPrediction(m,snapshot?.event,statsFor(m)?.players);
+    if(!p)return null;
+    const track=node("div","race-prediction "+p.favorite);
+    track.setAttribute("role","img");
+    const favorite=m.players[p.favorite==="top"?0:1];
+    track.setAttribute("aria-label",displayName(favorite.name)+": estimated pre-match win chance "+p.percent+"%, "+p.basis);
+    const fill=node("span","race-prediction-fill");
+    fill.style.width=p.percent+"%";
+    track.append(fill);
+    return track;
+  }
+  function appendPrediction(card,m) {
+    const bar=predictionBar(m);
+    if(bar)card.append(bar);
+  }
   function meta(m, position=null) {
     const label=node("div","match-meta match-info");
     const race=node("strong","side-race",matchRace(m,eventConfig(snapshot)));
@@ -188,7 +205,7 @@ function init(doc, win) {
       const title=node("div","table-title");
       title.append(node("span","",t.table),node("span","badge",presentation.badge));
       card.append(title);
-      if(t.match)card.append(pair(t.match,"players"),meta(t.match));
+      if(t.match){card.append(pair(t.match,"players"),meta(t.match));appendPrediction(card,t.match);}
       else {
         const empty=node("div","empty table-empty");
         empty.append(node("strong","empty-title",presentation.message));
@@ -208,7 +225,7 @@ function init(doc, win) {
     if(!items.length){queue.append(node("p","empty",message));}
     else items.forEach((m,i)=>{
       const card=node("article","next-card "+(i===0?"first":"")+" "+bracketSide(m.round));
-      card.append(meta(m,i+1),pair(m,"next-pair"));queue.append(card);
+      card.append(meta(m,i+1),pair(m,"next-pair"));appendPrediction(card,m);queue.append(card);
     });
     el("more").textContent=snapshot.ready.length>PAGE_SIZE?"Showing the next four of "+snapshot.ready.length:"Ready matches ordered by official play order";
   }

@@ -207,3 +207,45 @@ test("active slide header geometry is shared and preview has the real QR",()=>{
  assert.ok(js.includes('el("bracket-shortcut").hidden=false'));
  assert.ok(preview.indexOf("preview-nav")>preview.indexOf("<footer>"));
 });
+
+import {matchPrediction} from "../frontend/public/tv/race-prediction.mjs";
+const raceEvent={race_a:3,race_b:2};
+test("prediction matches Fremont Open race-level ELO compare formula",()=>{
+ const a={elo:1600},b={elo:1400};
+ assert.deepEqual(matchPrediction({round:2},raceEvent,[a,b]),{favorite:"top",percent:76,basis:"Fremont Open match ELO"});
+ assert.deepEqual(matchPrediction({round:-1},raceEvent,[b,a]),{favorite:"bottom",percent:76,basis:"Fremont Open match ELO"});
+ for(const gap of [1,20,100,200,400,800]){
+   const a={elo:1500+gap},b={elo:1500};
+   const percent=Math.round(100/(1+Math.pow(10,(b.elo-a.elo)/400)));
+   const first=matchPrediction({round:1},raceEvent,[a,b]);
+   const second=matchPrediction({round:-1},raceEvent,[b,a]);
+   if(percent===50){assert.equal(first,null);assert.equal(second,null);continue;}
+   assert.equal(first.percent,percent);
+   assert.equal(second.percent,percent);
+   assert.equal(first.favorite,"top");
+   assert.equal(second.favorite,"bottom");
+ }
+});
+test("known A/B race is required; match ELO is not compounded for longer races",()=>{
+ const a={elo:1650},b={elo:1500};
+ const first=matchPrediction({round:1},raceEvent,[a,b]);
+ assert.deepEqual(first,matchPrediction({round:-1},raceEvent,[a,b]));
+ assert.deepEqual(first,matchPrediction({round:1},{race_a:9},[a,b]));
+ assert.equal(matchPrediction({round:0},raceEvent,[a,b]),null);
+ assert.equal(matchPrediction({round:1},{race_b:2},[a,b]),null);
+ for(const race_a of [null,0,-1,2.5,100,"3"])assert.equal(matchPrediction({round:1},{race_a},[a,b]),null);
+});
+test("no made-up ratings, mixed rating sources, or forced ties",()=>{
+ const a={elo:1500,fargo:500},b={elo:1500,fargo:600};
+ assert.equal(matchPrediction({round:1},raceEvent,[a,b]),null);
+ for(const bad of [null,{}, {elo:0},{elo:"1500"},{elo:NaN},{fargo:600}])assert.equal(matchPrediction({round:1},raceEvent,[a,bad]),null);
+ assert.equal(matchPrediction({round:1},raceEvent,[]),null);
+});
+test("prediction is rendered on both match groups, with no printed percentage or layout shift",()=>{
+  const js=readFileSync(new URL("../frontend/public/tv/tv.mjs",import.meta.url),"utf8");
+  const css=readFileSync(new URL("../frontend/public/tv/story.css",import.meta.url),"utf8");
+  assert.ok(js.includes("appendPrediction(card,t.match)")&&js.includes("appendPrediction(card,m)"));
+  assert.ok(js.includes('fill.style.width=p.percent+"%"')&&js.includes('track.setAttribute("aria-label"'));
+  assert.ok(css.includes(".race-prediction{position:absolute")&&css.includes("height:2px"));
+  assert.ok(css.includes(".race-prediction.bottom{justify-content:flex-end}"));
+});

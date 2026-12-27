@@ -72,3 +72,22 @@ Use https://fremontopen.com/tv/ for the rotating scoreboard, or `?view=tables` a
 The v2.1 API does not document an actual match-start/ready timestamp in the list-matches response. We show **Assigned ≥ Xm** / **Ready ≥ Xm**, the lower bound since verified continuous observations, not exact playing/wait time. Reset on missed snapshot, assignment/pairing change, or restart. Older snapshots without observations omit timers. The collector refreshes participants once at completion to acquire final_rank under the existing hard cap. No extra per-viewer Challonge traffic.
 
 Event registration: verify the real bracket, then add the slug, timezone-aware local display start, collection window (maximum eight hours), actual game and A/B races to frontend/public/tv/events.json in a reviewed commit. Archive completed events. The stable TV URL rechecks that registry every minute, chooses the latest registered event whose display start has passed, and switches to its exact same-origin snapshot. No guessed slug or undisclosed API fetch. An explicit event query can select any registered archived event. Use the new workflow `tournament-tv-weekly.yml` with the exact registered slug and a separately approved request cap (3–650) during the window. The event-specific persistent server lock disallows duplicate starts, reruns and quota resets; failed preflight stops before provider calls. On completion, quota or date limit the collector stops. Static deploy and data refresh preserve all event snapshots and locks. Existing Dec 26 workflow and snapshot remain archived. No new workflow run is authorized merely by merging the code.
+
+### Discreet pre-match probability mark
+
+Each assigned or next-up match bubble may show a static, two-pixel neutral
+gray line at its bottom edge. The top player originates on the left, the
+bottom player on the right; the length is the favored player's estimated
+win percentage across the interior. Ties and unknown ratings/races show
+no mark. There is no visible number, separate legend or red/green winner
+color. Screen readers receive the estimate and model basis.
+
+Use the Fremont Open player archive ELO ratings and precisely the existing
+Compare page match-level expected score (1 / (1 + 10^((opponent - player) / 400))).
+ELO is trained on completed local races; the probability is a pre-match
+estimate, not a rack-by-rack live probability. Display the mark only with
+a known A/B race and two valid identified ELO values. Do not multiply by
+race length, guess ratings, mix rating systems, or imply calibrated
+guarantees. Use only the same-origin public player archive data already
+fetched for race history; no Challonge/Fargo requests. Preview and
+production share the implementation.
