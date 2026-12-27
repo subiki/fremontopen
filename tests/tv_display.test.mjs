@@ -11,8 +11,8 @@ test("round label preserves winners and losers",()=>{assert.equal(roundLabel(-2)
 test("top four available matches only; no rotating or invented slots",()=>{assert.deepEqual(nextMatches([0,1,2,3,4,5]),[0,1,2,3]);assert.deepEqual(nextMatches([8,9]),[8,9]);assert.deepEqual(nextMatches([]),[]);});
 
 test("view modes selected once and cycle alternates without fetch or navigation",()=>{
- assert.equal(readMode(""),"tables");assert.equal(readMode("?view=next"),"next");assert.equal(readMode("?view=cycle"),"cycle");
- assert.equal(readMode("?view=bogus"),"tables");assert.equal(nextView("cycle","tables"),"standings");assert.equal(nextView("cycle","next"),"tables");assert.equal(nextView("tables","next"),"tables");
+ assert.equal(readMode(""),"cycle");assert.equal(readMode("?view=next"),"tables");assert.equal(readMode("?view=cycle"),"cycle");
+ assert.equal(readMode("?view=bogus"),"cycle");assert.equal(nextView("cycle","tables"),"standings");assert.equal(nextView("cycle","next"),"tables");assert.equal(nextView("tables","next"),"tables");
 });
 test("strip trailing payment marks only",()=>{assert.equal(displayName("Jason Lambert*"),"Jason Lambert");assert.equal(displayName("Player ** "),"Player");assert.equal(displayName("A*B"),"A*B");assert.equal(displayName("Eric Horne"),"Eric Horne");});
 
@@ -84,15 +84,16 @@ test("archive uses one index and cached player detail files, no provider API",as
  assert.ok(seen.every(p=>p.startsWith("/data/")));
 });
 
-import {standingsRows,standingsPage} from "../frontend/public/tv/tv.mjs";
-test("full roster only, rank sorted with ties, six rows per page",()=>{
+import {standingsRows,standingsColumns,elapsedLabel,todayRecord,eventDate} from "../frontend/public/tv/tv.mjs";
+test("full roster only, rank sorted with ties, balanced columns",()=>{
  const standings=Array.from({length:15},(_,i)=>({name:"Player "+(i+1),rank:i<2?1:i+1})).reverse();
  const rows=standingsRows({standings,participant_count:15});
  assert.equal(rows.length,15);assert.equal(rows[0].rank,1);assert.equal(rows[1].rank,1);
- assert.equal(standingsPage(rows,0).rows.length,6);assert.equal(standingsPage(rows,2).rows.length,3);
- assert.equal(standingsPage(rows,3).index,0);
+ assert.deepEqual(standingsColumns(rows).columns.map(c=>c.length),[8,7]);
+ assert.deepEqual(standingsColumns(Array.from({length:32},(_,i)=>i)).columns.map(c=>c.length),[16,16]);
+ assert.equal(standingsColumns(Array.from({length:40},(_,i)=>i)).shown,32);
  assert.deepEqual(standingsRows({standings:standings.slice(0,2),participant_count:15}),[]);
- assert.equal(nextView("cycle","standings"),"next");assert.equal(readMode("?view=standings"),"standings");
+ assert.equal(nextView("cycle","standings"),"tables");assert.equal(readMode("?view=standings"),"standings");
 });
 test("career standings use the shared archive index, not detail files or provider calls",async()=>{
  const seen=[];const loader=makeHistoryLoader(async path=>{seen.push(path);return {...histIndex,players:[{...histA,tournaments_played:82,top_4_finishes:30},histB]};});
@@ -126,4 +127,38 @@ test("Dec 26 manual verified final placements override inaccurate provisional ra
   assert.equal(verifiedFinalRows({...final,rank_source:"challonge-final"}),null);
   assert.equal(verifiedFinalRows({...final,standings:standings.slice(1)}),null);
   assert.equal(verifiedFinalRows({...final,standings:standings.map((p,i)=>i===0?{...p,name:"Other"}:p)}),null);
+});
+
+import {FALLBACK,selectEvent,snapshotName,bracketUrl} from "../frontend/public/tv/events.mjs";
+test("weekly registry selects only registered latest event and retains stable URL",()=>{
+ const next={...FALLBACK,slug:"4bs9ball010227",starts_at:"2027-01-02T12:00:00-08:00",ball:9,race_a:3,race_b:2};
+ const registry={schema:1,events:[FALLBACK,next]};
+ assert.equal(selectEvent(registry,Date.parse("2027-01-01T12:00:00-08:00")).slug,FALLBACK.slug);
+ assert.equal(selectEvent(registry,Date.parse("2027-01-02T13:00:00-08:00")).slug,next.slug);
+ assert.equal(selectEvent(registry,Date.now(),"bad"),null);
+ assert.equal(snapshotName(next),"live-4bs9ball010227.json");
+ assert.equal(bracketUrl(next),"https://fremontopen.challonge.com/4bs9ball010227");
+ assert.equal(eventDate(next),"Sat, Jan 2, 2027");
+ assert.ok(isValid({...data,tournament:next.slug},next.slug));
+ assert.equal(effectiveMode("cycle",{...data,tournament:next.slug,phase:"complete"},next.slug),"standings");
+});
+test("today race stats and observed clocks never invent missing values",()=>{
+ assert.equal(todayRecord({today_wins:4,today_losses:2}),"4-2");
+ assert.equal(todayRecord({today_wins:null,today_losses:null}),"-");
+ const at=Date.parse("2026-12-26T21:05:00Z");
+ assert.equal(elapsedLabel("2026-12-26T21:00:00Z",at,at),"5m");
+ assert.equal(elapsedLabel(null,at,at),"");
+ assert.equal(elapsedLabel("2026-12-26T21:06:00Z",at,at),"");
+ assert.equal(todayRecord(verifiedFinalRows({...data,phase:"complete",participant_count:15,standings:verifiedEvent.rows.map(([name,rank])=>({name,rank}))})[1]),"4-2");
+});
+
+test("all referenced UI controls exist and only two slide panels",()=>{
+ const html=readFileSync(new URL("../frontend/public/tv/index.html",import.meta.url),"utf8");
+ const script=readFileSync(new URL("../frontend/public/tv/tv.mjs",import.meta.url),"utf8");
+ const ids=[...script.matchAll(/\bel\("([^"]+)"\)/g)].map(m=>m[1]);
+ for(const id of new Set(ids))assert.ok(html.includes('id="'+id+'"'),"missing "+id);
+ assert.ok(!html.includes('id="large-view"'));
+ assert.ok(html.includes('id="event-date"'));
+ assert.ok(html.includes('id="released-tables"'));
+ assert.ok(html.includes('id="standings-rows-right"'));
 });

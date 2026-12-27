@@ -6,10 +6,10 @@ export const verifiedEvent={
   tournament:"4bs8ball122626",
   source:"https://fremontopen.challonge.com/4bs8ball122626/standings",
   rows:[
-    ["Campbell Jackson",1],["Jason Lambert",2],["Dani Casper",3],["Paul Alexander",4],
-    ["Lauren Hargrave",5],["Rob Blanding",5],["Dave Koch",7],["Mis Taamu",7],
-    ["Harry Kinoshita",9],["John Rahkonen",9],["Travis Wilson",9],["Tyrell James",9],
-    ["Eric Horne",13],["Fred Pennington",13],["Tyler Karas",13]
+    ["Campbell Jackson",1,5,0],["Jason Lambert",2,4,2],["Dani Casper",3,5,2],["Paul Alexander",4,3,2],
+    ["Lauren Hargrave",5,2,2],["Rob Blanding",5,3,2],["Dave Koch",7,2,2],["Mis Taamu",7,1,2],
+    ["Harry Kinoshita",9,1,2],["John Rahkonen",9,1,2],["Travis Wilson",9,1,2],["Tyrell James",9,0,2],
+    ["Eric Horne",13,0,2],["Fred Pennington",13,0,2],["Tyler Karas",13,0,2]
   ]
 };
 export function verifiedFinalRows(data){
@@ -19,5 +19,5 @@ export function verifiedFinalRows(data){
      data.standings.length!==verifiedEvent.rows.length)return null;
   const names=new Set(data.standings.map(p=>p?.name));
   if(names.size!==verifiedEvent.rows.length||!verifiedEvent.rows.every(([name])=>names.has(name)))return null;
-  return verifiedEvent.rows.map(([name,rank])=>({name,rank}));
+  return verifiedEvent.rows.map(([name,rank,today_wins,today_losses])=>({name,rank,today_wins,today_losses}));
 }

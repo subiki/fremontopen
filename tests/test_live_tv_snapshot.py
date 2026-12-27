@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 import unittest
 from unittest.mock import patch
-from scripts.live_tv_snapshot import project, Stop, Client, main, live_ranks, official_final_ranks
+from scripts.live_tv_snapshot import project, Stop, Client, main, live_ranks, official_final_ranks, event_records, add_observed_times, load_event_catalog
 
 def participant(i, name, seed):
     return {"id":str(i), "attributes":{"name":name,"seed":seed,"misc":"never export"}}
@@ -43,9 +43,9 @@ class TVTests(unittest.TestCase):
         m["attributes"]["winner_id"]="1"
         s=self.get([m])
         self.assertEqual(len(s["standings"]),8)
-        self.assertEqual(s["standings"][0],{"name":"Player 1","rank":1})
-        self.assertEqual(s["standings"][-1],{"name":"Player 2","rank":8})
-        self.assertTrue(all(set(p)=={"name","rank"} for p in s["standings"]))
+        self.assertEqual(s["standings"][0],{"name":"Player 1","rank":1,"today_wins":1,"today_losses":0})
+        self.assertEqual(s["standings"][-1],{"name":"Player 2","rank":8,"today_wins":0,"today_losses":1})
+        self.assertTrue(all(set(p)=={"name","rank","today_wins","today_losses"} for p in s["standings"]))
         m["attributes"]["winner_id"]=None
         self.assertTrue(all(p["rank"] is None for p in self.get([m])["standings"]))
     def test_resumed_main_entrypoint_no_network(self):
@@ -101,11 +101,43 @@ class TVTests(unittest.TestCase):
         m["attributes"]["winner_id"]="1"
         s=project(people,[m],stations(),self.now,3)
         self.assertEqual(s["rank_source"],"challonge-final")
-        self.assertEqual(s["standings"],[{"name":f"Player {i}","rank":r} for i,r in enumerate([1,2,3,3],1)])
+        self.assertEqual([(p["name"],p["rank"]) for p in s["standings"]],[(f"Player {i}",r) for i,r in enumerate([1,2,3,3],1)])
         active=project(people,[m,match(11,3,4,2)],stations(),self.now,3)
         self.assertEqual(active["rank_source"],"bracket-position")
         people[-1]["attributes"]["final_rank"]=99
         self.assertEqual(official_final_ranks(people,players),{})
+    def test_observed_assignment_and_ready_timelines_reset_on_gap_or_reassignment(self):
+        from datetime import timedelta
+        m1,m2=match(10,1,2,1),match(11,3,4,2)
+        first=add_observed_times(self.get([m1,m2],stations({1:10})),None)
+        second=add_observed_times(project(self.people,[m1,m2],stations({1:10}),self.now+timedelta(seconds=60),5),first)
+        self.assertEqual(second["tables"][0]["match"]["observed_since"],first["as_of"])
+        self.assertEqual(second["ready"][0]["observed_since"],first["as_of"])
+        third=add_observed_times(project(self.people,[m1,m2],stations({2:10}),self.now+timedelta(seconds=120),7),second)
+        self.assertEqual(third["tables"][1]["match"]["observed_since"],third["as_of"])
+        gap=add_observed_times(project(self.people,[m1,m2],stations({2:10}),self.now+timedelta(seconds=300),9),third)
+        self.assertEqual(gap["ready"][0]["observed_since"],gap["as_of"])
+    def test_event_registry_rejects_archive_and_unregistered(self):
+        with self.assertRaises(Stop):
+            load_event_catalog("4bs8ball122626","frontend/public/tv/events.json")
+        with self.assertRaises(Stop):
+            load_event_catalog("4bs9ball010227","frontend/public/tv/events.json")
+    def test_event_registry_validates_registered_future_event(self):
+        import json,tempfile
+        from pathlib import Path
+        e={"slug":"4bs9ball010227","starts_at":"2027-01-02T12:00:00-08:00",
+           "collection_start":"2027-01-02T12:45:00-08:00","collection_end":"2027-01-02T19:00:00-08:00",
+           "ball":9,"race_a":3,"race_b":2,"break_rule":"Loser breaks"}
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"events.json"
+            p.write_text(json.dumps({"schema":1,"events":[e]}))
+            config,start,end=load_event_catalog(e["slug"],p)
+            self.assertEqual(config["race_a"],3)
+            self.assertEqual((end-start).total_seconds(),22500)
+            e["collection_end"]="2027-01-03T19:00:00-08:00"
+            p.write_text(json.dumps({"schema":1,"events":[e]}))
+            with self.assertRaises(Stop):
+                load_event_catalog(e["slug"],p)
     def test_hard_cap_counts_attempts_before_network(self):
         client=Client("test",649)
         with patch("scripts.live_tv_snapshot.utcnow",return_value=self.now), \

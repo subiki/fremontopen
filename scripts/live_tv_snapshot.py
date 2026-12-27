@@ -5,6 +5,7 @@ import argparse
 import datetime as dt
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import time
@@ -20,6 +21,44 @@ CAP = 650
 INTERVAL = 60
 TABLES = [f"Table {i}" for i in range(1, 5)]
 EVENT = {"ball": 8, "race_a": 2, "race_b": 2, "break_rule": "Loser breaks"}
+
+
+def load_event_catalog(slug, catalog):
+    data = json.loads(Path(catalog).read_text(encoding="utf-8"))
+    if data.get("schema") != 1 or not isinstance(data.get("events"), list):
+        raise Stop("Invalid event catalog")
+    found = [e for e in data["events"] if e.get("slug") == slug]
+    if len(found) != 1 or not re.fullmatch(r"4bs[89]ball[0-9]{6}", slug):
+        raise Stop("Unregistered event")
+    e = found[0]
+    if e.get("archived") is True:
+        raise Stop("Archived event cannot be collected")
+    try:
+        start = dt.datetime.fromisoformat(e["collection_start"])
+        end = dt.datetime.fromisoformat(e["collection_end"])
+        display_start = dt.datetime.fromisoformat(e["starts_at"])
+        if any(d.tzinfo is None for d in (start,end,display_start)) or not display_start <= start < end or (end-start).total_seconds() > 8*3600:
+            raise ValueError()
+        if not slug.startswith("4bs"+str(e["ball"])) or e["ball"] not in (8,9) or display_start.strftime("%m%d%y") != slug[-6:]:
+            raise ValueError()
+        if any(type(e[k]) is not int or not 1<=e[k]<=99 for k in ("race_a","race_b")):
+            raise ValueError()
+        if not isinstance(e["break_rule"],str) or not 0<len(e["break_rule"])<=50:
+            raise ValueError()
+    except (KeyError, TypeError, ValueError):
+        raise Stop("Invalid event metadata") from None
+    return e,start,end
+
+
+def configure_event(slug, catalog, cap):
+    global SLUG, BASE, START, END, CAP, EVENT
+    e,start,end = load_event_catalog(slug,catalog)
+    if not 3 <= cap <= 650:
+        raise Stop("Invalid explicitly approved call cap")
+    SLUG=slug
+    BASE="https://api.challonge.com/v2.1/tournaments/"+slug
+    START,END,CAP=start,end,cap
+    EVENT={k:e[k] for k in ("ball","race_a","race_b","break_rule")}
 
 
 def utcnow():
@@ -147,6 +186,49 @@ def live_ranks(players, matches):
     return {pid: 1 + sum(other < key for other in keys.values()) for pid, key in keys.items()}
 
 
+def event_records(players, matches):
+    records={pid:[0,0] for pid in players}
+    for m in matches:
+        a=attrs(m)
+        if a.get("state")!="complete":
+            continue
+        ids=[player_id(m,"player1"),player_id(m,"player2")]
+        if not all(ids) or ids[0]==ids[1]:
+            continue
+        winner=identifier(a.get("winner_id")) or player_id(m,"winner")
+        if winner not in ids or not all(pid in records for pid in ids):
+            return {}
+        loser=ids[1] if winner==ids[0] else ids[0]
+        records[winner][0]+=1
+        records[loser][1]+=1
+    return records
+
+
+def add_observed_times(snapshot, previous):
+    # Observed assignment/ready duration is a lower bound, not an invented
+    # official start time. Reset on any gap, table reassignment or pairing change.
+    def key(kind,row):
+        return (kind,row["match"],tuple(p["name"] for p in row["players"]))
+    current={}
+    now=snapshot["as_of"]
+    if previous and previous.get("tournament")==snapshot["tournament"]:
+        gap=(dt.datetime.fromisoformat(now)-dt.datetime.fromisoformat(previous["as_of"])).total_seconds()
+        if 0<=gap<=snapshot["refresh_seconds"]+30:
+            for t in previous["tables"]:
+                if t.get("match"):
+                    m=t["match"]
+                    current[key(t["table"],m)]=m.get("observed_since",previous["as_of"])
+            for m in previous["ready"]:
+                current[key("ready",m)]=m.get("observed_since",previous["as_of"])
+    for t in snapshot["tables"]:
+        if t.get("match"):
+            m=t["match"]
+            m["observed_since"]=current.get(key(t["table"],m),now)
+    for m in snapshot["ready"]:
+        m["observed_since"]=current.get(key("ready",m),now)
+    return snapshot
+
+
 def official_final_ranks(participants, players):
     # List participants v2.1 includes final_rank. Accept only a complete,
     # consistent roster and competition ranking (1, 2, 3, 4, 5, 5, 7...).
@@ -182,6 +264,7 @@ def project(participants, matches, stations, timestamp, calls):
     rank_source = "challonge-final" if final_ranks else "bracket-position"
     for pid, rank in ranks.items():
         players[pid]["rank"] = rank
+    records=event_records(players,matches)
     by_id, open_matches, pending_matches, match_players, pending_count = {}, [], [], {}, 0
     unresolved = False
     for m in matches:
@@ -258,8 +341,10 @@ def project(participants, matches, stations, timestamp, calls):
             "as_of": timestamp.isoformat(), "calls": calls,
             "refresh_seconds": INTERVAL, "phase": phase, "rank_source": rank_source, "tables": [table_map[name] for name in TABLES],
             "ready": ready, "pending_count": pending_count, "participant_count": len(players),
-            "standings": [{"name": p["name"], "rank": p.get("rank")} for p in sorted(players.values(),
-                          key=lambda p: (p.get("rank", 10**9), p["name"].casefold()))]}
+            "standings": [{"name": players[pid]["name"], "rank": players[pid].get("rank"),
+                           "today_wins": records[pid][0] if pid in records else None,
+                           "today_losses": records[pid][1] if pid in records else None}
+                          for pid in sorted(players, key=lambda pid: (players[pid].get("rank",10**9),players[pid]["name"].casefold()))]}
 
 
 def publish(data, path, upload):
@@ -274,7 +359,16 @@ def main():
     parser.add_argument("--upload", required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--used-before", type=int, default=0)
+    parser.add_argument("--event")
+    parser.add_argument("--catalog", default="frontend/public/tv/events.json")
+    parser.add_argument("--cap",type=int)
     args = parser.parse_args()
+    if args.event:
+        if args.cap is None:
+            raise SystemExit("Explicit approved call cap required")
+        configure_event(args.event,args.catalog,args.cap)
+    elif args.cap is not None:
+        raise SystemExit("Cap requires registered event")
     client = Client(os.environ.get("CHALLONGE_API_KEY"), args.used_before)
     roster = None
     last = None
@@ -285,7 +379,9 @@ def main():
             referenced = {pid for m in matches for side in ("player1", "player2") if (pid := player_id(m, side))}
             # Before starting, refresh roster along with matches; after start,
             # only refresh if match IDs reference a new participant.
-            if roster is None or not matches or not referenced.issubset(known):
+            # One bounded roster refresh on completion obtains final_rank.
+            all_complete=bool(matches) and all(attrs(m).get("state")=="complete" for m in matches)
+            if roster is None or not matches or not referenced.issubset(known) or all_complete:
                 roster = client.list("participants")
             stations = client.list("stations")
             try:
@@ -296,6 +392,7 @@ def main():
                     break
                 time.sleep(min(INTERVAL, max(0, (END-utcnow()).total_seconds())))
                 continue
+            add_observed_times(candidate,last)
             publish(candidate, args.output, args.upload)
             last = candidate
             print(f"Published {last['phase']}: {len(last['ready'])} ready, {client.used}/{CAP} requests", flush=True)
