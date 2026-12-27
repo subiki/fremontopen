@@ -117,23 +117,54 @@ def player_id(record, side):
 
 
 def live_ranks(players, matches):
-    # Live provisional competition ranks (1, 1, 3). In double elimination,
-    # fewer losses comes first, then more verified wins; never use seeds.
-    records = {pid: [0, 0] for pid in players}  # wins, losses
+    # Double elimination: active A side is tied first, active B side ties
+    # behind undefeated players. Eliminated players place by elimination
+    # round, never by number of wins (byes and longer B paths skew wins).
+    losses = {pid: [] for pid in players}
     for m in matches:
-        if attrs(m).get("state") != "complete":
+        a = attrs(m)
+        if a.get("state") != "complete":
             continue
         ids = [player_id(m, "player1"), player_id(m, "player2")]
         if not all(ids) or ids[0] == ids[1]:
-            continue  # bye or not a real two-player result
-        winner = identifier(attrs(m).get("winner_id")) or player_id(m, "winner")
-        if winner not in ids or not all(pid in records for pid in ids):
-            return {}  # missing result: suppress ranks rather than invent them
+            continue
+        winner = identifier(a.get("winner_id")) or player_id(m, "winner")
+        rnd = number(a.get("round"))
+        if winner not in ids or not all(pid in losses for pid in ids) or not rnd:
+            return {}
         loser = ids[1] if winner == ids[0] else ids[0]
-        records[winner][0] += 1
-        records[loser][1] += 1
-    keys = {pid: (r[1], -r[0]) for pid, r in records.items()}
+        losses[loser].append(rnd)
+    keys = {}
+    for pid, rounds in losses.items():
+        if len(rounds) < 2:
+            keys[pid] = (len(rounds), 0, 0)
+        elif len(rounds) == 2:
+            lower = [abs(r) for r in rounds if r < 0]
+            # A second loss in grand finals is later than any B-side round.
+            keys[pid] = (2, 1, -max(lower)) if lower else (2, 0, -max(rounds))
+        else:
+            return {}
     return {pid: 1 + sum(other < key for other in keys.values()) for pid, key in keys.items()}
+
+
+def official_final_ranks(participants, players):
+    # List participants v2.1 includes final_rank. Accept only a complete,
+    # consistent roster and competition ranking (1, 2, 3, 4, 5, 5, 7...).
+    ranks = {}
+    for p in participants:
+        pid = identifier(p.get("id"))
+        if pid not in players:
+            continue
+        rank = number(attrs(p).get("final_rank"))
+        if rank is None or rank < 1 or rank > len(players) or pid in ranks:
+            return {}
+        ranks[pid] = rank
+    if set(ranks) != set(players) or not ranks:
+        return {}
+    ordered = sorted(ranks.values())
+    if ordered.count(1) != 1 or any(rank != 1 + sum(other < rank for other in ordered) for rank in ordered):
+        return {}
+    return ranks
 
 
 def project(participants, matches, stations, timestamp, calls):
@@ -145,7 +176,11 @@ def project(participants, matches, stations, timestamp, calls):
             display_name = name.strip().rstrip("*").strip()
             if display_name:
                 players[pid] = {"name": display_name[:100], "seed": number(a.get("seed"))}
-    for pid, rank in live_ranks(players, matches).items():
+    complete = bool(matches) and all(attrs(m).get("state") == "complete" for m in matches)
+    final_ranks = official_final_ranks(participants, players) if complete else {}
+    ranks = final_ranks or live_ranks(players, matches)
+    rank_source = "challonge-final" if final_ranks else "bracket-position"
+    for pid, rank in ranks.items():
         players[pid]["rank"] = rank
     by_id, open_matches, pending_matches, match_players, pending_count = {}, [], [], {}, 0
     unresolved = False
@@ -215,14 +250,13 @@ def project(participants, matches, stations, timestamp, calls):
         candidates.extend(pending_matches)
     ready = [row for mid, row in sorted(candidates, key=order)
              if mid not in assigned_ids and not (match_players[mid] & occupied)]
-    complete = bool(matches) and all(state == "complete" for state, _ in by_id.values())
     # If no match records exist, never pretend registrations have been placed in matches.
     phase = "complete" if complete else ("pre-start" if not matches or (not open_matches and pending_count == len(matches)) else "active")
     completed = sum(state == "complete" for state, _ in by_id.values())
     return {"schema": 1, "tournament": SLUG, "event": dict(EVENT),
             "progress": {"completed": completed, "total": len(matches)},
             "as_of": timestamp.isoformat(), "calls": calls,
-            "refresh_seconds": INTERVAL, "phase": phase, "tables": [table_map[name] for name in TABLES],
+            "refresh_seconds": INTERVAL, "phase": phase, "rank_source": rank_source, "tables": [table_map[name] for name in TABLES],
             "ready": ready, "pending_count": pending_count, "participant_count": len(players),
             "standings": [{"name": p["name"], "rank": p.get("rank")} for p in sorted(players.values(),
                           key=lambda p: (p.get("rank", 10**9), p["name"].casefold()))]}

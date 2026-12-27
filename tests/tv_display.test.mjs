@@ -113,3 +113,17 @@ test("completed event locks every mode to standings and retains pagination",()=>
  assert.ok(html.includes('href="https://fremontopen.challonge.com/4bs8ball122626"'));
  assert.ok(html.includes('id="full-bracket"'));
 });
+
+import {verifiedEvent,verifiedFinalRows} from "../frontend/public/tv/verified-standings.mjs";
+test("Dec 26 manual verified final placements override inaccurate provisional ranks only on full matching final roster",()=>{
+  const standings=verifiedEvent.rows.map(([name],i)=>({name,rank:i+1}));
+  const final={...data,phase:"complete",participant_count:15,standings};
+  const rows=standingsRows(final);
+  assert.deepEqual(rows.slice(0,4).map(p=>[p.name,p.rank]),[["Campbell Jackson",1],["Jason Lambert",2],["Dani Casper",3],["Paul Alexander",4]]);
+  assert.equal(rows.filter(p=>p.rank===5).length,2);
+  assert.equal(verifiedFinalRows({...final,phase:"active"}),null);
+  assert.equal(verifiedFinalRows({...final,tournament:"next-week"}),null);
+  assert.equal(verifiedFinalRows({...final,rank_source:"challonge-final"}),null);
+  assert.equal(verifiedFinalRows({...final,standings:standings.slice(1)}),null);
+  assert.equal(verifiedFinalRows({...final,standings:standings.map((p,i)=>i===0?{...p,name:"Other"}:p)}),null);
+});
