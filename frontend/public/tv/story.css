@@ -288,3 +288,10 @@ button{font-size:clamp(15px,1.4vw,26px);padding:8px 12px}
 @media(min-width:751px) and (orientation:landscape){
  .table-card .name,.large-card .name{white-space:nowrap;overflow-wrap:normal}
 }
+
+/* Discreet prediction mark: top player starts at left; bottom at right.
+   No visible label, motion, color-coded winner, or layout consumption. */
+.table-card,.next-card{position:relative}
+.race-prediction{position:absolute;left:9px;right:9px;bottom:2px;height:2px;display:flex;pointer-events:none}
+.race-prediction.bottom{justify-content:flex-end}
+.race-prediction-fill{height:100%;background:#756e65;opacity:.55;border-radius:1px}
