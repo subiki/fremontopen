@@ -7,14 +7,15 @@
   <meta name="theme-color" content="#399f99">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; frame-src 'none'; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>4B’s • Tournament TV</title>
-  <link rel="stylesheet" href="story.css?v=12">
-  <script type="module" src="tv.mjs?v=12"></script>
+  <link rel="stylesheet" href="story.css?v=13">
+  <script type="module" src="tv.mjs?v=13"></script>
 </head>
 <body>
   <main class="board">
     <header class="banner">
       <div class="brand"><div class="ball" id="game-ball" aria-hidden="true"><span id="ball-number">8</span></div><div><p class="eyebrow">Fremont Open &bull; 4B's Tavern &bull; <span id="view-label">Tables &amp; up next</span></p><h1 id="heading">8-BALL</h1></div></div>
-      <div class="event"><strong class="race" id="race-title">RACE 2&ndash;2</strong><span class="race-rules" id="race-rules">A side 2 &bull; B side 2 &bull; Loser breaks</span></div>
+      <div class="event" id="race-info"><strong class="race" id="race-title">RACE 2&ndash;2</strong><span class="race-rules" id="race-rules">A side 2 &bull; B side 2 &bull; Loser breaks</span></div>
+      <div id="result-heading" class="event result-heading" hidden><strong>TOURNAMENT COMPLETE</strong><a id="full-bracket" class="bracket-link" href="https://fremontopen.challonge.com/4bs8ball122626" target="_blank" rel="noopener noreferrer" hidden>View full bracket &#8599;</a></div>
       <button class="full" id="fullscreen" type="button" aria-pressed="false">Full screen</button>
       <div class="progress-row"><strong id="progress-label">Tournament progress</strong><progress id="bracket-progress" max="100" aria-label="Bracket completion"></progress><strong id="progress-percent">--%</strong></div>
     </header>
@@ -33,7 +34,7 @@
     <section id="standings-view" class="standings-view" aria-labelledby="standings-heading" hidden>
       <div class="standings-title"><h2 id="standings-heading">Tournament rankings</h2><strong id="standings-page"></strong></div>
       <div class="rank-scroll"><table class="rank-table"><thead><tr><th scope="col">Rank</th><th scope="col">Player</th><th scope="col">Appearances</th><th scope="col">ELO</th><th scope="col">Race W-L</th><th scope="col">Top 4</th></tr></thead><tbody id="standings-rows"></tbody></table></div>
-      <p class="rank-caption">Rank is provisional today. All other stats are lifetime Fremont Open archive totals, through the last published event. &nbsp; &ndash; = unavailable.</p>
+      <p class="rank-caption" id="rank-caption">Rank is provisional today. All other stats are lifetime Fremont Open archive totals, through the last published event. &nbsp; &ndash; = unavailable.</p>
     </section>
     <footer>
       <span id="status" class="status" role="status">Connecting…</span>

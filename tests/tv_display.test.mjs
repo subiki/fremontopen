@@ -100,3 +100,16 @@ test("career standings use the shared archive index, not detail files or provide
  assert.equal(a.appearances,82);assert.equal(a.top4,30);assert.equal(b,null);
  await loader.roster([{name:"Player A"}]);assert.deepEqual(seen,["/data/players-index.json"]);
 });
+
+import {effectiveMode} from "../frontend/public/tv/tv.mjs";
+test("completed event locks every mode to standings and retains pagination",()=>{
+ for(const mode of ["tables","next","cycle","standings"]){
+  assert.equal(effectiveMode(mode,{...data,phase:"complete"}),"standings");
+  assert.equal(effectiveMode(mode,data),mode);
+  assert.equal(effectiveMode(mode,null),mode);
+ }
+ assert.equal(effectiveMode("cycle",{...data,tournament:"different",phase:"complete"}),"cycle");
+ const html=readFileSync(new URL("../frontend/public/tv/index.html",import.meta.url),"utf8");
+ assert.ok(html.includes('href="https://fremontopen.challonge.com/4bs8ball122626"'));
+ assert.ok(html.includes('id="full-bracket"'));
+});
