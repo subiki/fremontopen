@@ -1,3 +1,4 @@
+import {verifiedFinalRows} from "./verified-standings.mjs?v=1";
 import {makeHistoryLoader,historyPairKey} from "./history.mjs?v=2";
 // The TV polls only Fremont Open's same-origin sanitized static snapshot.
 // All provider REST traffic is collected centrally; no iframe, no credentials.
@@ -87,7 +88,7 @@ export function standingsRows(data){
   if(!Array.isArray(data?.standings)||data.standings.length!==data.participant_count||
      !data.standings.every(p=>typeof p?.name==="string"&&p.name.trim()&&
        (p.rank===null||(Number.isSafeInteger(p.rank)&&p.rank>0))))return [];
-  return [...data.standings].sort((a,b)=>(a.rank??Infinity)-(b.rank??Infinity)||a.name.localeCompare(b.name));
+  return [...(verifiedFinalRows(data)||data.standings)].sort((a,b)=>(a.rank??Infinity)-(b.rank??Infinity)||a.name.localeCompare(b.name));
 }
 export function standingsPage(rows,page){
   const pages=Math.max(1,Math.ceil(rows.length/STANDINGS_PAGE_SIZE));
@@ -240,7 +241,11 @@ function init(doc, win) {
     el("race-info").hidden=finished;
     el("result-heading").hidden=!finished;
     el("standings-heading").textContent=finished?"Tournament results":"Tournament rankings";
-    el("rank-caption").textContent=finished?"Ranks calculated from completed matches; official placements in full bracket. Career stats from Fremont Open archive.": "Rank is provisional today. Other stats are lifetime Fremont Open archive totals through the last published event.";
+    const official=finished&&(snapshot.rank_source==="challonge-final"||verifiedFinalRows(snapshot)!==null);
+    el("rank-caption").textContent=finished
+      ? (official?"Official Challonge placements. Career stats from Fremont Open archive.":"Provisional bracket placements; official placements in full bracket. Career stats from Fremont Open archive.")
+      : "Provisional bracket position: A side tied first; B side tied behind A. Career stats from Fremont Open archive.";
+
     el("combined-view").hidden=view!=="tables";
     el("large-view").hidden=view!=="next";
     el("standings-view").hidden=view!=="standings";
@@ -274,7 +279,7 @@ function init(doc, win) {
       if(!response.ok)throw new Error("No snapshot");
       const data=await response.json();
       if(!isValid(data))throw new Error("Invalid snapshot");
-      const signature=JSON.stringify([data.tables,data.ready,data.phase,data.event,data.standings]);
+      const signature=JSON.stringify([data.tables,data.ready,data.phase,data.event,data.standings,data.rank_source]);
       const wasComplete=snapshot?.phase==="complete";
       snapshot=data;
       if(effectiveMode(mode,snapshot)==="standings"&&snapshot.phase==="complete"){

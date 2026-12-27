@@ -60,3 +60,7 @@ The collector includes the sanitized full participant roster with provisional co
 ### Finished events
 
 A validated complete snapshot overrides all requested live views, including fixed tables or next URLs, and pages through standings every 20 seconds. The results banner links directly to the official event bracket. The ranks are computed from completed matches, not official provider placements; lifetime stats remain archived. No extra Challonge calls are needed.
+
+### Placement correctness
+
+Do not use wins as a ranking tiebreaker in double elimination. Active A-side participants tie for first; active B-side participants tie behind A-side players. Eliminated players group by elimination stage. On completion, accept a complete valid official `final_rank` roster from the existing v2.1 list-participants request; no extra request per refresh. The Dec 26 completed snapshot predates this implementation, so a one-time manually verified official standings roster is stored in `verified-standings.mjs`, usable only with the exact completed event and full roster. No scraping or new provider calls.

@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 import unittest
 from unittest.mock import patch
-from scripts.live_tv_snapshot import project, Stop, Client, main, live_ranks
+from scripts.live_tv_snapshot import project, Stop, Client, main, live_ranks, official_final_ranks
 
 def participant(i, name, seed):
     return {"id":str(i), "attributes":{"name":name,"seed":seed,"misc":"never export"}}
@@ -73,10 +73,39 @@ class TVTests(unittest.TestCase):
         players={str(i):{} for i in range(1,7)}
         matches=[result(11,1,4,1),result(12,2,5,2),result(13,3,6,3),
                  result(14,1,2,1),result(15,4,5,4)]
-        self.assertEqual(live_ranks(players,matches),{"1":1,"2":3,"3":2,"4":3,"5":6,"6":5})
+        matches[-1]["attributes"]["round"]=-1
+        self.assertEqual(live_ranks(players,matches),{"1":1,"2":3,"3":1,"4":3,"5":6,"6":3})
         # Invalid result does not advertise unsupported ranks.
         matches[0]["attributes"]["winner_id"]=None
         self.assertEqual(live_ranks(players,matches),{})
+    def test_b_side_final_ties_then_winner_advances_regardless_of_wins(self):
+        players={str(i):{} for i in range(1,5)}
+        def result(i,p1,p2,winner,rnd):
+            m=match(i,p1,p2,i,rnd=rnd,state="complete")
+            m["attributes"]["winner_id"]=winner
+            return m
+        # Campbell undefeated, Jason and Dani each have one loss.
+        matches=[result(1,1,2,1,1),result(2,1,3,1,1),result(3,3,4,3,1),result(4,3,4,3,-1)]
+        self.assertEqual(live_ranks(players,matches),{"1":1,"2":2,"3":2,"4":4})
+        matches.append(result(5,2,3,2,-2))
+        self.assertEqual(live_ranks(players,matches),{"1":1,"2":2,"3":3,"4":4})
+        matches.append(result(6,1,2,1,3))
+        self.assertEqual(live_ranks(players,matches),{"1":1,"2":2,"3":3,"4":4})
+    def test_final_rank_uses_provider_complete_roster_only(self):
+        people=[participant(i,f"Player {i}",i) for i in range(1,5)]
+        for p,rank in zip(people,[1,2,3,3]):
+            p["attributes"]["final_rank"]=rank
+        players={str(i):{} for i in range(1,5)}
+        self.assertEqual(official_final_ranks(people,players),{"1":1,"2":2,"3":3,"4":3})
+        m=match(10,1,2,1,state="complete")
+        m["attributes"]["winner_id"]="1"
+        s=project(people,[m],stations(),self.now,3)
+        self.assertEqual(s["rank_source"],"challonge-final")
+        self.assertEqual(s["standings"],[{"name":f"Player {i}","rank":r} for i,r in enumerate([1,2,3,3],1)])
+        active=project(people,[m,match(11,3,4,2)],stations(),self.now,3)
+        self.assertEqual(active["rank_source"],"bracket-position")
+        people[-1]["attributes"]["final_rank"]=99
+        self.assertEqual(official_final_ranks(people,players),{})
     def test_hard_cap_counts_attempts_before_network(self):
         client=Client("test",649)
         with patch("scripts.live_tv_snapshot.utcnow",return_value=self.now), \
