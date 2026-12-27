@@ -1,3 +1,4 @@
+import {makeHistoryLoader,historyPairKey} from "./history.mjs?v=1";
 // The TV polls only Fremont Open's same-origin sanitized static snapshot.
 // All provider REST traffic is collected centrally; no iframe, no credentials.
 export const TOURNAMENT = "4bs8ball122626";
@@ -84,18 +85,43 @@ function init(doc, win) {
   let view=mode==="next"?"next":"tables";
   let busy = false;
   let lastSignature = "";
+  const archive=new Map(), pending=new Set(), retryAfter=new Map();
+  const loadHistory=makeHistoryLoader(async path=>{
+    const res=await win.fetch(path,{cache:"default"});
+    if(!res.ok)throw new Error("Historical stats unavailable");
+    return res.json();
+  });
+  function statsFor(m){return archive.get(historyPairKey(m.players));}
+  function updateHistory(){
+    const matches=[...snapshot.tables.filter(t=>t.match).map(t=>t.match),...nextMatches(snapshot.ready)];
+    for(const m of matches){
+      const key=historyPairKey(m.players);
+      if(archive.has(key)||pending.has(key)||(retryAfter.get(key)||0)>Date.now())continue;
+      pending.add(key);
+      loadHistory(m.players).then(stats=>{
+        archive.set(key,stats);
+        if(snapshot){renderTables();renderQueue();fitPlayerNames();}
+      }).catch(()=>retryAfter.set(key,Date.now()+60000)).finally(()=>pending.delete(key));
+    }
+  }
   const node = (tag, cls, value) => {
     const n=doc.createElement(tag); if(cls)n.className=cls; if(value!==undefined)n.textContent=value; return n;
   };
-  function player(p) {
+  function player(p,history) {
     const n=node("div","player");
     if(Number.isInteger(p.rank) && p.rank>0){const badge=node("span","seed",String(p.rank));badge.setAttribute("aria-label","Current rank "+p.rank);n.append(badge);}
     n.append(node("span","name",displayName(p.name)));
+    const box=node("span","player-history");
+    box.append(node("strong","elo-value","ELO "+(history?.elo??"—")),
+      node("span","career-races",history?.wins!==null&&history?.wins!==undefined&&history?.losses!==null&&history?.losses!==undefined
+        ? history.wins+"–"+history.losses+" W–L" : "W–L —"));
+    n.append(box);
     return n;
   }
   function pair(m, cls) {
     const n=node("div",cls);
-    n.append(player(m.players[0]),node("span","vs","vs"),player(m.players[1]));
+    const stats=statsFor(m);
+    n.append(player(m.players[0],stats?.players[0]),node("span","vs","vs"),player(m.players[1],stats?.players[1]));
     return n;
   }
   function meta(m, position=null) {
@@ -106,7 +132,10 @@ function init(doc, win) {
     const detail=node("span","match-id",round+" · "+number);
     detail.setAttribute("aria-label",matchLabel(m));
     if(position!==null)label.append(node("span","queue-position",position+"."));
-    label.append(race,detail);
+    const h=statsFor(m)?.h2h;
+    const h2h=node("span","h2h",h?"H2H "+h.a+"–"+h.b:"H2H —");
+    h2h.setAttribute("aria-label",h?"Lifetime head-to-head races: top player "+h.a+", bottom player "+h.b:"Lifetime head-to-head unavailable");
+    label.append(race,detail,h2h);
     return label;
   }
   function renderTables() {
@@ -128,6 +157,7 @@ function init(doc, win) {
   }
   function renderQueue() {
     const items=nextMatches(snapshot.ready);
+    el("combined-view").classList.toggle("queue-sparse",items.length<=2);
     const message=snapshot.phase==="pre-start"?"Waiting for tournament start":snapshot.phase==="complete"?"Tournament complete":"No unassigned ready matches";
     el("queue-count").textContent=snapshot.ready.length?"("+snapshot.ready.length+")":"";
     const queue=el("queue"), large=el("large-queue");queue.replaceChildren();large.replaceChildren();
@@ -195,6 +225,7 @@ function init(doc, win) {
       const signature=JSON.stringify([data.tables,data.ready,data.phase,data.event]);
       snapshot=data;
       if(signature!==lastSignature){lastSignature=signature;renderTables();renderQueue();fitPlayerNames();}
+      updateHistory();
     }catch(e){if(!snapshot){el("status").textContent="Waiting for first verified snapshot";el("status").className="status stale";return;}}
     finally{busy=false;}
     setStatus();

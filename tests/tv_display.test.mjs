@@ -52,3 +52,34 @@ test("tables removed from tournament rotation are open for casual play only",()=
  assert.equal(tablePresentation({status:"waiting",match:null}).badge,"waiting");
  assert.equal(tablePresentation({status:"assigned",reason:"not_listed",match:{}}).badge,"assigned");
 });
+
+import {historyName,indexHistory,lifetimeHeadToHead,makeHistoryLoader} from "../frontend/public/tv/history.mjs";
+const histA={name:"Player A",elo_rating:1560,races_won:393,races_lost:357};
+const histB={name:"Player B",elo_rating:1660,races_won:122,races_lost:94};
+const histIndex={players:[histA,histB],files:{"Player A":{detail:"data/players/aaaaaaaaaaaa/detail.json"},"Player B":{detail:"data/players/bbbbbbbbbbbb/detail.json"}}};
+const histAd={player:{name:"Player A"},head_to_head:[{opponent:"Player B",wins:3,losses:6}]};
+const histBd={player:{name:"Player B"},head_to_head:[{opponent:"Player A",wins:6,losses:3}]};
+test("published ELO and race records resolve exact normalized names only",()=>{
+ const i=indexHistory(histIndex);
+ assert.deepEqual(i.get(historyName(" PLAYER A* ")),{name:"Player A",elo:1560,wins:393,losses:357,detail:"/data/players/aaaaaaaaaaaa/detail.json"});
+ assert.equal(i.get(historyName("Player")),undefined);
+ const duplicate=indexHistory({...histIndex,players:[histA,{...histA,name:"PLAYER A"},histB]});
+ assert.equal(duplicate.get("player a"),null);
+ assert.equal(indexHistory({...histIndex,files:{"Player A":{detail:"https://example.invalid/a"}}}).get("player a").detail,null);
+});
+test("lifetime records are top/bottom, reciprocal and never guessed",()=>{
+ const i=indexHistory(histIndex),a=i.get("player a"),b=i.get("player b");
+ assert.deepEqual(lifetimeHeadToHead(a,b,histAd,histBd),{a:3,b:6});
+ assert.deepEqual(lifetimeHeadToHead(b,a,histBd,histAd),{a:6,b:3});
+ assert.equal(lifetimeHeadToHead(a,b,histAd,null),null);
+ assert.equal(lifetimeHeadToHead(a,b,histAd,{...histBd,head_to_head:[]}),null);
+ assert.deepEqual(lifetimeHeadToHead(a,b,{...histAd,head_to_head:[]},{...histBd,head_to_head:[]}),{a:0,b:0});
+});
+test("archive uses one index and cached player detail files, no provider API",async()=>{
+ const seen=[];
+ const loader=makeHistoryLoader(async path=>{seen.push(path);return path.endsWith("players-index.json")?histIndex:path.includes("aaaaaaaaaaaa")?histAd:histBd;});
+ const a=await loader([{name:"Player A"},{name:"Player B"}]);
+ const b=await loader([{name:"Player B"},{name:"Player A"}]);
+ assert.deepEqual(a.h2h,{a:3,b:6});assert.deepEqual(b.h2h,{a:6,b:3});assert.equal(seen.length,3);
+ assert.ok(seen.every(p=>p.startsWith("/data/")));
+});

@@ -163,3 +163,29 @@ button{font-size:clamp(15px,1.4vw,26px);padding:8px 12px}
 .table-empty .empty-detail{font-weight:800;font-size:.55em;line-height:1.2}
 .table-card.free-play .empty-title{color:#205a41;text-transform:uppercase;font-size:clamp(24px,3.1vw,56px)}
 .table-card.free-play .empty-detail{color:#335c46}
+
+/* Archived player strength and race history. Keep player names dominant and
+   align the small, explicit historical values with the corresponding name. */
+.player-history{margin-left:auto;flex:0 0 auto;display:grid;gap:2px;text-align:right;font-size:clamp(11px,1.1vw,20px);line-height:1.04;white-space:nowrap;color:#674936;font-weight:900}
+.player-history .elo-value{font-size:1.15em;color:var(--ink)}
+.player-history .career-races{font-size:.85em}
+.player .name{flex:1}
+.match-info .h2h{font-weight:900;white-space:nowrap;background:#eee0b2;border-radius:5px;padding:1px 4px;color:#241c1c}
+.history-caption{margin-left:auto;font-size:clamp(11px,1vw,18px)}
+@media(min-width:751px) and (orientation:landscape){
+ .table-card .player-history{font-size:clamp(12px,min(1.2vw,2.2vh),22px)}
+ .next-card .player-history{font-size:clamp(11px,min(1.1vw,2vh),20px)}
+ .large-card .player-history{font-size:clamp(15px,min(1.6vw,3vh),30px)}
+ .match-info .h2h{font-size:.87em}
+ .table-card .match-info .h2h{flex-basis:100%;text-align:center}
+ .next-card .match-info .h2h{margin-left:auto}
+ .large-card .match-info .h2h{margin-left:auto}
+}
+@media(max-width:750px){.player-history{white-space:normal}.history-caption{margin-left:0}}
+@media(min-width:751px) and (orientation:landscape){
+ .main-grid.queue-sparse{grid-template-columns:2.25fr 1fr}
+ .queue-sparse .table-card .player-history{font-size:clamp(14px,min(1.45vw,2.7vh),26px)}
+ .queue-sparse .table-card .career-races{font-size:.95em}
+ .queue-sparse .table-card .match-info .h2h{flex-basis:auto;margin-left:auto}
+ .queue-sparse .table-card .match-id{margin-left:0}
+}
