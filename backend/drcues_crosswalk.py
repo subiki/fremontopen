@@ -46,3 +46,26 @@ def suggest_crosswalk(rows, players):
                             "state": chosen.get("state", ""), "fargo_id": p["fargo_id"],
                             "reviewed": False, "reason": reason})
     return {"suggestions": suggestions, "held": held}
+
+def main():
+    import argparse
+    import csv
+    import json
+    from pathlib import Path
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--input", type=Path, required=True)
+    parser.add_argument("--players", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    with args.input.open(encoding="utf-8-sig", newline="") as source:
+        rows = list(csv.DictReader(source))
+    index = json.loads(args.players.read_text(encoding="utf-8"))
+    report = suggest_crosswalk(rows, index["players"])
+    with args.output.open("x", encoding="utf-8") as target:
+        json.dump(report, target, indent=2)
+        target.write("\n")
+    print(f"{len(report['suggestions'])} candidates; {len(report['held'])} conflicts. Review before use.")
+
+
+if __name__ == "__main__":
+    main()
