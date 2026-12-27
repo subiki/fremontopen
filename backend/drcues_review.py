@@ -49,6 +49,10 @@ def build_proposal(rows, mappings, players, limit=20, today=None):
     indexed_uuids = Counter(_uuid(p.get("fargo_id")) for p in players)
     indexed_names = Counter(player_name_key(p.get("name", "")) for p in players)
     by_uuid = {_uuid(p.get("fargo_id")): p for p in players}
+    existing_numeric = {}
+    for p in players:
+        if p.get("fargo_numeric_id"):
+            existing_numeric.setdefault(str(p["fargo_numeric_id"]), set()).add(_uuid(p.get("fargo_id")))
     proposals, held = [], []
     for row in rows:
         provider_id = str(row.get("provider_id", "")).strip()
@@ -81,6 +85,8 @@ def build_proposal(rows, mappings, players, limit=20, today=None):
                 or not state or state != str(mapping.get("state", "")).strip().upper()
             ):
                 reason = "identity_mismatch"
+            elif (player.get("fargo_numeric_id") and str(player["fargo_numeric_id"]) != provider_id) or (existing_numeric.get(provider_id, {canonical_id}) != {canonical_id}):
+                reason = "existing_numeric_id_conflict"
             elif rating is None or not 0 < rating < 1000 or robustness is None:
                 reason = "invalid_rating_or_robustness"
             elif not observed or observed > today or (previous_at and observed <= previous_at):
@@ -94,6 +100,7 @@ def build_proposal(rows, mappings, players, limit=20, today=None):
                     "player": {
                         "name": player["name"],
                         "fargo_id": player["fargo_id"],
+                        "fargo_numeric_id": provider_id,
                         "rating": rating,
                         "robustness": robustness,
                         "observed_at": observed.isoformat(),

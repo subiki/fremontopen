@@ -29,7 +29,7 @@ def proposal(rows=None, mappings=None, players=None, limit=20):
 def test_numeric_id_never_replaces_uuid():
     result = proposal()
     assert result["import_rows"] == [
-        {"name": "Test Player", "fargo_id": UUID1, "rating": 501, "robustness": 1000, "observed_at": "2026-12-26"}
+        {"name": "Test Player", "fargo_id": UUID1, "fargo_numeric_id": "12345", "rating": 501, "robustness": 1000, "observed_at": "2026-12-26"}
     ]
     assert result["selected"][0]["previous_rating"] == 499
     assert result["selected"][0]["observed_at"] == "2026-12-26"

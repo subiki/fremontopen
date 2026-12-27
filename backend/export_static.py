@@ -2296,6 +2296,7 @@ async def build_cache() -> Dict[str, Any]:
                 "fargo_updated_at": player.get("fargo_updated_at"),
                 "fargo_robustness": player.get("fargo_robustness"),
                 "fargo_id": player.get("fargo_id"),
+                "fargo_numeric_id": player.get("fargo_numeric_id"),
                 "equipment": {
                     "cue": player.get("cue"),
                     "break_cue": player.get("break_cue"),

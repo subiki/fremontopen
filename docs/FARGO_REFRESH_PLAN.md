@@ -108,3 +108,22 @@ Get-Content "$env:LOCALAPPDATA\FremontOpen\FargoReview\status.json"
 No inputs means the task records a waiting state; nothing is published.
 Keep inputs/reports private, and transfer authorized exports by a reviewed
 ingress path. Publish only through the existing independently reviewed import.
+
+### Numeric Fargo ID and Washington candidate matching
+
+Retain the existing Fargo ID/UUID in `fargo_id`. The numeric identifier
+displayed by the Dr. Cues lookup is separately recorded as
+`fargo_numeric_id`; do not overwrite the UUID or infer their equivalence.
+A reviewed authorized export can persist both in local overrides and static
+player metadata. Conflicting/reused numeric IDs are held, not reassigned.
+
+To suggest a new crosswalk from an authorized file:
+```powershell
+python backend/drcues_crosswalk.py --input authorized-export.csv --players frontend/public/data/players-index.json --output crosswalk-candidates.json
+```
+When multiple exact-name results exist, choose the unique Washington candidate
+for review. Multiple WA candidates, no WA candidate in a duplicate group,
+duplicate local names, missing UUIDs and existing numeric conflicts are held.
+Candidates are never automatically marked reviewed. The 5,000-row offline
+load test is `tests/test_jojo_fargo_load.ps1`, with the daily cap still 20.
+No remote load tests or source publication are enabled.
