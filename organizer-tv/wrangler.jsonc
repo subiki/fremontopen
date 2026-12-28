@@ -2,7 +2,7 @@
   "name": "fremontopen-organizer-tv-stage",
   "main": "worker.mjs",
   "compatibility_date": "2026-12-27",
-  "workers_dev": false,
+  "workers_dev": true,
   "preview_urls": false,
   "observability": { "enabled": false },
   "vars": {
