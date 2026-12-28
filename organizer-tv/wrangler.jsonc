@@ -1,0 +1,19 @@
+{
+  "name": "fremontopen-organizer-tv-stage",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-27",
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "vars": {
+    "TV_ORIGIN": "",
+    "TV_LIVE_ENABLED": "0",
+    "TV_AUTO_POLL_ENABLED": "0",
+    "TV_TENANT_MONTHLY_CAP": "60",
+    "TV_APP_MONTHLY_CAP": "300",
+    "TV_POLL_SECONDS": "120"
+  },
+  // Bind an entirely new staging D1 database named TV_DB.
+  // Never use a Fremont Open production binding.
+  "triggers": { "crons": [] }
+}

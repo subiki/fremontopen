@@ -1,0 +1,139 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import {makeWorker} from '../worker.mjs';
+import {qrMatrix,qrSvg} from '../qr.mjs';
+import {eventOf,project,settingsOf} from '../projection.mjs';
+const origin='https://organizer-stage.example.invalid',scope='me tournaments:read matches:read participants:read';
+const rec=(id,attributes,type='tournament')=>({id:String(id),type,attributes});
+const evt=(id,name,extra={})=>rec(id,{name,private:false,url:'event-'+id,starts_at:'2026-12-27T12:00:00Z',game_name:'8-ball',tournament_type:'double elimination',state:'underway',...extra});
+class D1{
+ constructor(){this.db=new DatabaseSync(':memory:');this.db.exec(readFileSync(new URL('../schema.sql',import.meta.url),'utf8'))}
+ prepare(sql){return {bind:(...args)=>({first:async()=>this.db.prepare(sql).get(...args)??null,all:async()=>({results:this.db.prepare(sql).all(...args)}),run:async()=>this.db.prepare(sql).run(...args)})}}
+ close(){this.db.close()}
+}
+function fixture(overrides={}){
+ const db=new D1();let stamp=Date.parse('2026-12-27T12:00:00Z');const calls=[], control={private:false,revoked:false,scope,expires:3600};
+ const env={TV_DB:db,TV_ORIGIN:origin,TV_OAUTH_CLIENT_ID:'mock-client',TV_OAUTH_CLIENT_SECRET:'mock-secret',TV_TOKEN_KEY:Buffer.alloc(32,42).toString('base64url'),TV_LIVE_ENABLED:'1',TV_TENANT_MONTHLY_CAP:'60',TV_APP_MONTHLY_CAP:'300',TV_AUTO_POLL_ENABLED:'0',TV_POLL_SECONDS:'120',...overrides};
+ const fetcher=async(u,o)=>{
+  const url=new URL(u);assert.equal(url.origin,'https://api.challonge.com');assert.equal(o.redirect,'manual');calls.push({path:url.pathname,method:o.method,auth:o.headers?.Authorization});
+  if(url.pathname==='/oauth/token'){
+   assert.equal(o.method,'POST');assert.equal(o.body.get('client_id'),'mock-client');assert.equal(o.body.get('client_secret'),'mock-secret');
+   const who=o.body.get('grant_type')==='refresh_token'?o.body.get('refresh_token').split('-')[1]:o.body.get('code');
+   if(o.body.get('grant_type')==='authorization_code')assert.equal(o.body.get('redirect_uri'),env.TV_ORIGIN+'/auth/challonge/callback');
+   if(!['alice','bob'].includes(who))return new Response(null,{status:401});
+   return Response.json({access_token:'token-'+who,refresh_token:'refresh-'+who,expires_in:control.expires,token_type:'Bearer',scope:control.scope});
+  }
+  assert.equal(o.method,'GET');assert.equal(o.headers['Authorization-Type'],'v2');
+  const who=o.headers.Authorization.split('-')[1];assert(['alice','bob'].includes(who));if(control.revoked)return new Response(null,{status:401});
+  if(url.pathname==='/v2.1/me.json')return Response.json({data:rec(who==='alice'?1:2,{email:'private@example.invalid',username:who},'user')});
+  const own=who==='alice'?[evt(101,'Alice Cup'),evt(102,'Alice Second'),evt(999,'Private',{private:true})]:[evt(101,'Bob Cup'),evt(202,'Bob Second')];
+  if(url.pathname==='/v2.1/tournaments.json')return Response.json({data:own});
+  const m=/^\/v2\.1\/tournaments\/(\d+)(?:\/(participants|matches|stations))?\.json$/.exec(url.pathname);
+  if(!m)throw Error('unexpected request');
+  const e=own.find(x=>x.id===m[1]);if(!e)return new Response(null,{status:404});
+  if(!m[2])return Response.json({data:control.private?evt(e.id,e.attributes.name,{private:true}):e});
+  const prefix=e.attributes.name;
+  if(m[2]==='participants')return Response.json({data:[rec(1,{name:prefix+' Player A*',seed:1,email:'secret@example.invalid',misc:'private-field'},'participant'),rec(2,{name:prefix+' Player B',seed:2},'participant'),rec(3,{name:prefix+' Player C',seed:3},'participant'),rec(4,{name:prefix+' Player D',seed:4},'participant')]});
+  if(m[2]==='matches')return Response.json({data:[rec(11,{state:'open',player1_id:1,player2_id:2,round:1,suggested_play_order:1,scores_csv:'1-0'},'match'),rec(12,{state:'open',player1_id:3,player2_id:4,round:-1,suggested_play_order:2},'match')]});
+  return Response.json({data:[rec(1,{name:'Table Alpha',match_id:11,stream_url:'private stream'},'station'),rec(2,{name:'Table Beta',match_id:null},'station')]});
+ };
+ const worker=makeWorker(fetcher,()=>stamp);
+ const req=(path,{method='GET',cookie='',originHeader,form,hostname=origin}={})=>worker.fetch(new Request(hostname+path,{method,headers:{...(cookie?{Cookie:cookie}:{}),...(originHeader!==undefined?{Origin:originHeader}:{}),...(form?{'Content-Type':'application/x-www-form-urlencoded'}:{})},...(form?{body:new URLSearchParams(form)}:{})}),env);
+ const take=(r,name)=>r.headers.getSetCookie().find(x=>x.startsWith(name+'='))?.split(';')[0]??'';
+ async function begin(){const r=await req('/auth/challonge/start');assert.equal(r.status,303);const u=new URL(r.headers.get('Location'));assert.equal(u.origin,'https://api.challonge.com');assert.equal(u.searchParams.get('redirect_uri'),origin+'/auth/challonge/callback');assert.equal(u.searchParams.get('scope'),scope);assert.match(r.headers.get('Set-Cookie'),/Secure; HttpOnly; SameSite=Lax/);return {state:u.searchParams.get('state'),cookie:take(r,'__Host-organizer_tv_oauth')}}
+ async function finish(x,who='alice'){return req('/auth/challonge/callback?state='+x.state+'&code='+who,{cookie:x.cookie})}
+ async function sign(who='alice'){const r=await finish(await begin(),who);assert.equal(r.status,303,await r.text());const cookie=take(r,'__Host-organizer_tv_session');assert(cookie);const page=await (await req('/organizer',{cookie})).text();return {cookie,csrf:page.match(/name="csrf" value="([^"]+)"/)[1],screen:page.match(/https:\/\/organizer-stage\.example\.invalid(\/screen\/[A-Za-z0-9_-]{43})/)[1]}}
+ const action=(s,action,other={},options={})=>req('/organizer/action',{method:'POST',cookie:s.cookie,originHeader:origin,form:{csrf:s.csrf,action,...other},...options});
+ const select=(s,id,more={})=>action(s,'select',{event:String(id),raceA:'3',raceB:'2',breakRule:'Loser breaks',aliases:'{"Table Alpha":"Table 1"}',...more});
+ const snap=async path=>(await req(path+'/snapshot')).json();
+ return {db,env,calls,control,req,begin,finish,sign,action,select,snap,worker,advance:n=>stamp+=n};
+}
+test('missing credentials and wrong origin fail closed; production route untouched',async()=>{
+ const f=fixture({TV_LIVE_ENABLED:'0'});assert.equal((await f.req('/auth/challonge/start')).status,503);assert.equal((await f.req('/tv')).status,404);
+ assert.equal((await f.req('/organizer',{hostname:'https://fremontopen.com'})).status,404);
+ assert.equal(f.calls.length,0);f.db.close();
+});
+test('state bound to browser, single use, expiration and exact redirect',async()=>{
+ const f=fixture(),a=await f.begin(),b=await f.begin();
+ assert.equal((await f.finish({...a,cookie:b.cookie})).status,403);assert.equal(f.calls.length,0);
+ assert.equal((await f.finish(a)).status,303);assert.equal((await f.finish(a)).status,403);assert.equal(f.calls.length,2);
+ const c=await f.begin();f.advance(301000);assert.equal((await f.finish(c)).status,403);assert.equal(f.calls.length,2);f.db.close();
+});
+test('write scope rejected, no session issued',async()=>{
+ const f=fixture();f.control.scope=scope+' tournaments:write';const r=await f.finish(await f.begin());assert.equal(r.status,401);assert(!r.headers.getSetCookie().some(x=>x.startsWith('__Host-organizer_tv_session=')));assert.equal(f.calls.length,1);f.db.close()
+});
+test('tenant isolation, stable event switch, public guest reads and no private data',async()=>{
+ const f=fixture(),a=await f.sign(),b=await f.sign('bob');assert.notEqual(a.screen,b.screen);
+ assert.equal((await f.action(a,'list')).status,303);assert.equal((await f.action(b,'list')).status,303);
+ assert.equal((await f.select(a,202)).status,404);assert.equal((await f.select(a,999)).status,404);assert.equal((await f.select(b,102)).status,404);
+ assert.equal((await f.select(a,101)).status,303);assert.equal((await f.select(b,101)).status,303);
+ assert.equal((await f.action(a,'refresh')).status,303);assert.equal((await f.action(b,'refresh')).status,303);
+ let x=await f.snap(a.screen),y=await f.snap(b.screen);assert.equal(x.status,'live');assert.equal(y.status,'live');
+ assert.equal(x.snapshot.event.name,'Alice Cup');assert.equal(y.snapshot.event.name,'Bob Cup');
+ assert.equal(x.snapshot.tables[0].name,'Table 1');assert.equal(x.snapshot.tables[0].match.players[0].name,'Alice Cup Player A');assert.equal(x.snapshot.ready[0].side,'B');assert.equal(x.snapshot.ready[0].race,2);
+ assert(!JSON.stringify(x).includes('Bob'));assert(!JSON.stringify(x).includes('private-field'));assert(!JSON.stringify(x).includes('example.invalid'));assert(!JSON.stringify(x).includes('token-alice'));
+ const before=f.calls.length;for(let n=0;n<5;n++)assert.equal((await f.req(a.screen+'/snapshot')).status,200);assert.equal(f.calls.length,before);
+ const tv=await f.req(a.screen);assert.equal(tv.status,200);assert.equal(tv.headers.getSetCookie().length,0);assert.match(await tv.text(),/no TV sign-in/);
+ const qr=await f.req(a.screen+'/qr');assert.equal(qr.status,200);assert.equal(qr.headers.get('Content-Type'),'image/svg+xml; charset=utf-8');
+ assert.equal((await f.select(a,102)).status,303);assert.equal((await f.snap(a.screen)).snapshot,null);assert.equal((await f.action(a,'refresh')).status,303);
+ assert.equal((await f.snap(a.screen)).snapshot.event.name,'Alice Second');assert.equal((await f.snap(b.screen)).snapshot.event.name,'Bob Cup');
+ const again=await f.sign('alice');assert.equal(again.screen,a.screen);
+ assert.equal((await f.action(a,'rotate')).status,303);assert.equal((await f.req(a.screen)).status,404);
+ const newScreen=(await (await f.req('/organizer',{cookie:a.cookie})).text()).match(/https:\/\/organizer-stage\.example\.invalid(\/screen\/[A-Za-z0-9_-]{43})/)[1];assert.notEqual(newScreen,a.screen);assert.equal((await f.snap(newScreen)).snapshot.event.name,'Alice Second');
+ const stored=f.db.db.prepare('SELECT credentials FROM organizers').all();assert(stored.every(x=>!x.credentials.includes('token-')&&!x.credentials.includes('refresh-')));
+ f.db.close()
+});
+test('CSRF, anonymous writes, session expiry, disconnect and stale last snapshot',async()=>{
+ const f=fixture(),a=await f.sign();
+ assert.equal((await f.action(a,'list',{}, {originHeader:'https://elsewhere.invalid'})).status,403);
+ assert.equal((await f.action(a,'list',{csrf:'bad'})).status,403);
+ assert.equal((await f.action(a,'list',{}, {cookie:''})).status,401);
+ assert.equal((await f.action(a,'list')).status,303);assert.equal((await f.select(a,101)).status,303);assert.equal((await f.action(a,'refresh')).status,303);
+ f.advance(300000);assert.equal((await f.snap(a.screen)).status,'stale');
+ assert.equal((await f.action(a,'disconnect')).status,303);assert.equal((await f.snap(a.screen)).status,'disconnected');
+ assert.equal((await f.snap(a.screen)).snapshot.event.name,'Alice Cup');assert.equal((await f.action(a,'refresh')).status,401);
+ const next=await f.sign();assert.equal(next.screen,a.screen);f.advance(43200001);assert.equal((await f.action(next,'list')).status,401);f.db.close()
+});
+test('refresh rotation, rate limit, budget includes attempts, no fallback',async()=>{
+ const f=fixture({TV_TENANT_MONTHLY_CAP:'9'});f.control.expires=30;
+ const a=await f.sign();assert.equal((await f.action(a,'list')).status,303);assert(f.calls.filter(x=>x.path==='/oauth/token').length>=2);
+ assert.equal((await f.select(a,101)).status,303);assert.equal((await f.action(a,'refresh')).status,303);
+ const before=f.calls.length;assert.equal((await f.action(a,'refresh')).status,429);assert.equal(f.calls.length,before);
+ f.advance(121000);assert.equal((await f.action(a,'refresh')).status,429);
+ const usage=f.db.db.prepare("SELECT count FROM usage WHERE tenant!='*app*'").get();assert.equal(usage.count,9);assert(f.calls.every(x=>x.path==='/oauth/token'||x.auth==='Bearer token-alice'));
+ assert.equal((await f.snap(a.screen)).status,'stale');f.db.close()
+});
+test('private visibility change clears public snapshot; public TV never logs in',async()=>{
+ const f=fixture(),a=await f.sign();await f.action(a,'list');await f.select(a,101);await f.action(a,'refresh');f.advance(121000);f.control.private=true;
+ assert.equal((await f.action(a,'refresh')).status,409);assert.equal((await f.snap(a.screen)).snapshot,null);f.db.close()
+});
+test('collector opt-in and concurrency, no call on guest poll or default schedule',async()=>{
+ const f=fixture(),a=await f.sign();await f.action(a,'list');await f.select(a,101,{auto:'1'});const before=f.calls.length;
+ await f.worker.scheduled(null,f.env);assert.equal(f.calls.length,before);
+ f.env.TV_AUTO_POLL_ENABLED='1';await f.select(a,101,{auto:'1'});
+ await Promise.all([f.worker.scheduled(null,f.env),f.worker.scheduled(null,f.env)]);
+ assert.equal(f.calls.length,before+4);assert.equal((await f.snap(a.screen)).status,'live');f.db.close()
+});
+test('auth failure disconnects and keeps last snapshot; unpublish clears it',async()=>{
+ const f=fixture(),a=await f.sign();await f.action(a,'list');await f.select(a,101);await f.action(a,'refresh');f.advance(121000);f.control.revoked=true;
+ assert.equal((await f.action(a,'refresh')).status,401);assert.equal((await f.snap(a.screen)).status,'disconnected');assert((await f.snap(a.screen)).snapshot);
+ assert.equal((await f.action(a,'unpublish')).status,303);assert.equal((await f.snap(a.screen)).snapshot,null);f.db.close()
+});
+test('QR matrix and strict public URL projection',()=>{
+ const m=qrMatrix('https://challonge.com/test');assert.equal(m.length,37);assert(m.every(r=>r.length===37));assert.equal(m[0][0],true);assert.match(qrSvg('https://challonge.com/test'),/<svg/);assert.equal(qrMatrix('x'.repeat(107)),null);
+ assert.equal(eventOf(evt(1,'Private',{private:true})),null);assert.equal(eventOf(evt(1,'Unsafe',{full_challonge_url:'https://evil.invalid/x'})),null);
+ assert.throws(()=>settingsOf({raceA:0}));assert.throws(()=>settingsOf({aliases:JSON.parse('{"__proto__":"x"}')}));
+});
+
+test('global app cap stops upstream requests and sign-out revokes session',async()=>{
+ const f=fixture({TV_APP_MONTHLY_CAP:'2'}),a=await f.sign();assert.equal(f.calls.length,2);
+ assert.equal((await f.action(a,'list')).status,429);assert.equal(f.calls.length,2);
+ assert.equal((await f.action(a,'logout')).status,303);
+ assert.equal((await f.action(a,'list')).status,401);assert.equal(f.calls.length,2);f.db.close()
+});
+test('invalid origin/production origin and invalid display reject without upstream',async()=>{
+ const f=fixture();assert.equal((await f.req('/screen/'+'x'.repeat(43))).status,404);
+ f.env.TV_ORIGIN='https://www.fremontopen.com';assert.equal((await f.req('/auth/challonge/start',{hostname:f.env.TV_ORIGIN})).status,404);assert.equal(f.calls.length,0);f.db.close();
+});

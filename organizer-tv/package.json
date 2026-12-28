@@ -1,0 +1,1 @@
+{"name":"fremontopen-organizer-tv","private":true,"type":"module","scripts":{"test":"node --test test/*.test.mjs","check":"node --check worker.mjs && node --check projection.mjs && node --check views.mjs && node --check qr.mjs"},"engines":{"node":">=24"}}
