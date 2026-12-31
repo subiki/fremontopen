@@ -5,6 +5,7 @@
   "workers_dev": true,
   "preview_urls": false,
   "observability": { "enabled": false },
+  // Keep live OAuth and scheduled collection disabled during initial staging verification.
   "vars": {
     "TV_ORIGIN": "https://organizer.subikistudios.com",
     "TV_LIVE_ENABLED": "0",
