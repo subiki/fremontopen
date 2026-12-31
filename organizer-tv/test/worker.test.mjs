@@ -19,13 +19,19 @@ function fixture(overrides={}){
  const fetcher=async(u,o)=>{
   const url=new URL(u);assert.equal(url.origin,'https://api.challonge.com');assert.equal(o.redirect,'manual');calls.push({path:url.pathname,method:o.method,auth:o.headers?.Authorization});
   if(url.pathname==='/oauth/token'){
+   if(o.body.get('grant_type')==='client_credentials'){
+    assert.equal(o.method,'POST');assert.equal(o.body.get('scope'),scope);
+    const id=o.body.get('client_id');
+    if(o.body.get('client_secret')!=='secret-'+id)return new Response(null,{status:401});
+    return Response.json({access_token:'app-'+id,token_type:'Bearer',expires_in:3600});
+   }
    assert.equal(o.method,'POST');assert.equal(o.body.get('client_id'),'mock-client');assert.equal(o.body.get('client_secret'),'mock-secret');
    const who=o.body.get('grant_type')==='refresh_token'?o.body.get('refresh_token').split('-')[1]:o.body.get('code');
    if(o.body.get('grant_type')==='authorization_code')assert.equal(o.body.get('redirect_uri'),env.TV_ORIGIN+'/auth/challonge/callback');
    if(!['alice','bob'].includes(who))return new Response(null,{status:401});
    return Response.json({access_token:'token-'+who,refresh_token:'refresh-'+who,expires_in:control.expires,token_type:'Bearer',scope:control.scope});
   }
-  assert.equal(o.method,'GET');assert.equal(o.headers['Authorization-Type'],o.headers.Authorization.startsWith('personal-')?'v1':'v2');
+  assert.equal(o.method,'GET');assert.equal(o.headers['Authorization-Type'],'v2');
   const who=o.headers.Authorization.split('-')[1];assert(['alice','bob'].includes(who));if(control.revoked)return new Response(null,{status:401});
   if(url.pathname==='/v2.1/me.json')return Response.json({data:rec(who==='alice'?1:2,{email:'private@example.invalid',username:who},'user')});
   const own=who==='alice'?[evt(101,'Alice Cup'),evt(102,'Alice Second'),evt(999,'Private',{private:true})]:[evt(101,'Bob Cup'),evt(202,'Bob Second')];
@@ -156,31 +162,42 @@ test('identity-only login discards tokens and blocks tournament requests',async(
  f.db.close();
 });
 
-test('organizer key ownership, encrypted storage, re-login, authenticated reads and removal',async()=>{
+test('organizer app ownership, encrypted storage, re-login, authenticated reads and removal',async()=>{
  const f=fixture({TV_LIVE_ENABLED:'organizer-key'});f.control.scope='me';
  async function enter(){
   const cookie=f.take(await f.finish(await f.begin()),'__Host-organizer_tv_session');
   const page=await (await f.req('/organizer',{cookie})).text();
-  assert(!page.includes('personal-alice'));
+  assert(!page.includes('secret-alice'));
   return {cookie,page,csrf:page.match(/name="csrf" value="([^"]+)"/)[1]};
  }
- const a=await enter();assert.match(a.page,/Verify and save/);assert.match(a.page,/@alice/);
+ const creds=id=>({client_id:id,client_secret:'secret-'+id});
+ const a=await enter();assert.match(a.page,/Client ID/);assert.match(a.page,/Client Secret/);
+ assert.equal((await f.action(a,'connect-key',creds('mock-client'))).status,400);
+ assert.equal((await f.action(a,'connect-key',{...creds('alice'),client_secret:'wrong'})).status,422);assert.match(a.page,/Verify and save/);assert.match(a.page,/@alice/);
  const stored=()=>f.db.db.prepare('SELECT credentials FROM organizers').get().credentials;
- assert.equal((await f.action(a,'connect-key',{key:'personal-bob'})).status,403);
+ assert.equal((await f.action(a,'connect-key',creds('bob'))).status,403);
  assert.equal(stored(),null);
- assert.equal((await f.action(a,'connect-key',{key:'personal-alice'})).status,303);
- assert(stored()&&!stored().includes('personal-alice'));
+ assert.equal((await f.action(a,'connect-key',creds('alice'))).status,303);
+ assert(stored()&&!stored().includes('secret-alice')&&!stored().includes('app-alice'));
  await f.action(a,'logout');
  const b=await enter();assert(!b.page.includes('Verify and save'));assert.match(b.page,/@alice/);
  assert.equal((await f.action(b,'list')).status,303);
- assert.equal(f.calls.at(-1).auth,'personal-alice');
- assert.match(b.page,/Replace key/);
+ assert.equal(f.calls.at(-1).auth,'Bearer app-alice');
+ assert.match(b.page,/Replace credentials/);
  const original=stored();
- assert.equal((await f.action(b,'replace-key',{key:'personal-bob'})).status,403);
+ assert.equal((await f.action(b,'replace-key',creds('bob'))).status,403);
  assert.equal(stored(),original);
- assert.equal((await f.action(b,'replace-key',{key:'personal-alice-new'})).status,303);
+ assert.equal((await f.action(b,'replace-key',creds('alice-new'))).status,303);
  assert.equal((await f.action(b,'list')).status,303);
- assert.equal(f.calls.at(-1).auth,'personal-alice-new');
+ assert.equal(f.calls.at(-1).auth,'Bearer app-alice-new');
+ f.advance(3610000);
+ const start=f.calls.length;
+ assert.equal((await f.action(b,'list')).status,303);
+ assert.deepEqual(f.calls.slice(start).map(x=>x.path),['/oauth/token','/v2.1/me.json','/v2.1/tournaments.json']);
+ assert.equal(f.calls.at(-1).auth,'Bearer app-alice-new');
+ assert.equal((await f.select(b,101)).status,303);
+ assert.equal((await f.action(b,'refresh')).status,303);
+ assert(f.calls.slice(-4).every(c=>c.auth==='Bearer app-alice-new'));
  assert.equal((await f.action(b,'remove-key')).status,400);
  assert(stored());
  assert.equal((await f.action(b,'remove-key',{confirm:'yes'})).status,303);
