@@ -25,7 +25,7 @@ function fixture(overrides={}){
    if(!['alice','bob'].includes(who))return new Response(null,{status:401});
    return Response.json({access_token:'token-'+who,refresh_token:'refresh-'+who,expires_in:control.expires,token_type:'Bearer',scope:control.scope});
   }
-  assert.equal(o.method,'GET');assert.equal(o.headers['Authorization-Type'],'v2');
+  assert.equal(o.method,'GET');assert.equal(o.headers['Authorization-Type'],o.headers.Authorization.startsWith('personal-')?'v1':'v2');
   const who=o.headers.Authorization.split('-')[1];assert(['alice','bob'].includes(who));if(control.revoked)return new Response(null,{status:401});
   if(url.pathname==='/v2.1/me.json')return Response.json({data:rec(who==='alice'?1:2,{email:'private@example.invalid',username:who},'user')});
   const own=who==='alice'?[evt(101,'Alice Cup'),evt(102,'Alice Second'),evt(999,'Private',{private:true})]:[evt(101,'Bob Cup'),evt(202,'Bob Second')];
@@ -42,7 +42,7 @@ function fixture(overrides={}){
  const worker=makeWorker(fetcher,()=>stamp);
  const req=(path,{method='GET',cookie='',originHeader,form,hostname=origin}={})=>worker.fetch(new Request(hostname+path,{method,headers:{...(cookie?{Cookie:cookie}:{}),...(originHeader!==undefined?{Origin:originHeader}:{}),...(form?{'Content-Type':'application/x-www-form-urlencoded'}:{})},...(form?{body:new URLSearchParams(form)}:{})}),env);
  const take=(r,name)=>r.headers.getSetCookie().find(x=>x.startsWith(name+'='))?.split(';')[0]??'';
- async function begin(){const r=await req('/auth/challonge/start');assert.equal(r.status,303);const u=new URL(r.headers.get('Location'));assert.equal(u.origin,'https://api.challonge.com');assert.equal(u.searchParams.get('redirect_uri'),origin+'/auth/challonge/callback');assert.equal(u.searchParams.get('scope'),env.TV_LIVE_ENABLED==='login'?'me':scope);assert.match(r.headers.get('Set-Cookie'),/Secure; HttpOnly; SameSite=Lax/);return {state:u.searchParams.get('state'),cookie:take(r,'__Host-organizer_tv_oauth')}}
+ async function begin(){const r=await req('/auth/challonge/start');assert.equal(r.status,303);const u=new URL(r.headers.get('Location'));assert.equal(u.origin,'https://api.challonge.com');assert.equal(u.searchParams.get('redirect_uri'),origin+'/auth/challonge/callback');assert.equal(u.searchParams.get('scope'),env.TV_LIVE_ENABLED!=='1'?'me':scope);assert.match(r.headers.get('Set-Cookie'),/Secure; HttpOnly; SameSite=Lax/);return {state:u.searchParams.get('state'),cookie:take(r,'__Host-organizer_tv_oauth')}}
  async function finish(x,who='alice'){return req('/auth/challonge/callback?state='+x.state+'&code='+who,{cookie:x.cookie})}
  async function sign(who='alice'){const r=await finish(await begin(),who);assert.equal(r.status,303,await r.text());const cookie=take(r,'__Host-organizer_tv_session');assert(cookie);const page=await (await req('/organizer',{cookie})).text();return {cookie,csrf:page.match(/name="csrf" value="([^"]+)"/)[1],screen:page.match(/https:\/\/organizer-stage\.example\.invalid(\/screen\/[A-Za-z0-9_-]{43})/)[1]}}
  const action=(s,action,other={},options={})=>req('/organizer/action',{method:'POST',cookie:s.cookie,originHeader:origin,form:{csrf:s.csrf,action,...other},...options});
@@ -152,4 +152,26 @@ test('identity-only login discards tokens and blocks tournament requests',async(
  assert.equal((await f.action(a,'logout')).status,303);
  assert.equal(f.calls.length,2);
  f.db.close();
+});
+
+test('organizer key ownership, encrypted storage, re-login, authenticated reads and removal',async()=>{
+ const f=fixture({TV_LIVE_ENABLED:'organizer-key'});f.control.scope='me';
+ async function enter(){
+  const cookie=f.take(await f.finish(await f.begin()),'__Host-organizer_tv_session');
+  const page=await (await f.req('/organizer',{cookie})).text();
+  assert(!page.includes('personal-alice'));
+  return {cookie,page,csrf:page.match(/name="csrf" value="([^"]+)"/)[1]};
+ }
+ const a=await enter();assert.match(a.page,/Verify and save/);
+ const stored=()=>f.db.db.prepare('SELECT credentials FROM organizers').get().credentials;
+ assert.equal((await f.action(a,'connect-key',{key:'personal-bob'})).status,403);
+ assert.equal(stored(),null);
+ assert.equal((await f.action(a,'connect-key',{key:'personal-alice'})).status,303);
+ assert(stored()&&!stored().includes('personal-alice'));
+ await f.action(a,'logout');
+ const b=await enter();assert(!b.page.includes('Verify and save'));
+ assert.equal((await f.action(b,'list')).status,303);
+ assert.equal(f.calls.at(-1).auth,'personal-alice');
+ assert.equal((await f.action(b,'disconnect')).status,303);
+ assert.equal(stored(),null);f.db.close();
 });
