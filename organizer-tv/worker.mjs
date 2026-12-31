@@ -95,14 +95,41 @@ export function makeWorker(fetcher=(...a)=>fetch(...a),clock=()=>Date.now()){
   const body=new URLSearchParams({...params,client_id:env.TV_OAUTH_CLIENT_ID,client_secret:env.TV_OAUTH_CLIENT_SECRET});
   return tokenShape(await provider(env,id,'/oauth/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded','Accept':'application/json'},body}),clock(),previous,requested(env));
  }
+ async function organizerGrant(env,row,client,secret){
+  if(client===env.TV_OAUTH_CLIENT_ID)fail(400,'Use a separate tournament app, not the site login app.');
+  const body=new URLSearchParams({grant_type:'client_credentials',client_id:client,client_secret:secret,scope:scopes.join(' ')});
+  let grant;
+  try{
+   grant=await provider(env,row.id,'/oauth/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded',Accept:'application/json'},body});
+  }catch(e){
+   if(e instanceof Fault&&[401,502].includes(e.code))fail(422,'Could not obtain an app token. Check the Client ID and Client Secret in Challonge Connect.');
+   throw e;
+  }
+  const ttl=Number(grant?.expires_in);
+  if(typeof grant?.access_token!=='string'||!grant.access_token||grant.access_token.length>8192||
+     String(grant.token_type??'bearer').toLowerCase()!=='bearer')fail(502,'Invalid Challonge app token response');
+  const token={kind:'app',client,secret,access:grant.access_token,expires:clock()+(Number.isFinite(ttl)&&ttl>0?Math.min(ttl,86400):0)*1000};
+  let profile;
+  try{profile=await get(env,row.id,token,'/me.json')}catch(e){
+   if(e instanceof Fault&&[401,502].includes(e.code))fail(422,'Challonge issued an app token but could not verify its owner.');
+   throw e;
+  }
+  if(profile?.data?.type!=='user'||ident(profile.data.id)!==row.subject)fail(403,'The app owner must match the signed-in Challonge account.');
+  return token;
+ }
  async function tokens(env,row,leaseId){
   if(!row.connected||!row.credentials)fail(401,'Reconnect Challonge');
   let token=await open(env,row.id,row.credentials);
   if(byKey(env)){
-   if(token.kind!=='v1'||!token.access)fail(401,'Connect your personal key');
+   if(token.kind!=='app'||!token.client||!token.secret)fail(409,'Use Replace credentials to connect a Challonge app.');
+   if(!token.access||token.expires<=clock()+60000){
+    token=await organizerGrant(env,row,token.client,token.secret);
+    const saved=await first(env.TV_DB,'UPDATE organizers SET credentials=? WHERE id=? AND lease=? RETURNING id',await seal(env,row.id,token),row.id,leaseId);
+    if(!saved)fail(409,'Organizer changed');
+   }
    return token;
   }
-  if(token.kind==='v1')fail(401,'Reconnect Challonge');
+  if(token.kind==='v1'||token.kind==='app')fail(401,'Reconnect Challonge');
   if(token.expires<=clock()+60000){
    token=await exchange(env,row.id,{grant_type:'refresh_token',refresh_token:token.refresh},token);
    const result=await first(env.TV_DB,'UPDATE organizers SET credentials=? WHERE id=? AND lease=? RETURNING id',await seal(env,row.id,token),row.id,leaseId);
@@ -112,7 +139,7 @@ export function makeWorker(fetcher=(...a)=>fetch(...a),clock=()=>Date.now()){
  }
  async function get(env,id,token,path,params={}){
   const search=new URLSearchParams(params);
-  return provider(env,id,'/v2.1'+path+(search.size?'?'+search:''),{method:'GET',headers:token.kind==='v1'?{...authHeaders(token.access),Authorization:token.access,'Authorization-Type':'v1'}:authHeaders(token.access)});
+  return provider(env,id,'/v2.1'+path+(search.size?'?'+search:''),{method:'GET',headers:authHeaders(token.access)});
  }
  async function list(env,id,token,path,params={}){
   const out=[],seen=new Set();
@@ -126,7 +153,7 @@ export function makeWorker(fetcher=(...a)=>fetch(...a),clock=()=>Date.now()){
   fail(502,'Too many collection pages for this pilot');
  }
  async function markError(env,id,leaseId,e){
-   const disconnected=e instanceof Fault&&e.code===401;
+   const disconnected=!byKey(env)&&e instanceof Fault&&e.code===401;
    const limited=e instanceof Fault&&e.code===429;
    await run(env.TV_DB,'UPDATE organizers SET status=?,connected=CASE WHEN ? THEN 0 ELSE connected END,credentials=CASE WHEN ? THEN NULL ELSE credentials END,auto=CASE WHEN ? THEN 0 ELSE auto END,next_due=? WHERE id=? AND lease=?',
     disconnected?'disconnected':e instanceof Fault&&e.code===429?'budget':'stale',+disconnected,+disconnected,+(disconnected||limited),clock()+interval(env),id,leaseId);
@@ -240,12 +267,11 @@ export function makeWorker(fetcher=(...a)=>fetch(...a),clock=()=>Date.now()){
        return;
       }
       if(byKey(env)&&(action==='connect-key'||action==='replace-key')){
-       if(Boolean(row.connected)!==(action==='replace-key'))fail(409,'Reload before changing the saved key');
-       const access=p.get('key')?.trim();
-       if(p.getAll('key').length!==1||!access||!/^[!-~]{8,512}$/.test(access))fail(400,'Enter your personal API v1 key');
-       const token={kind:'v1',access};
-       const profile=await get(env,row.id,token,'/me.json');
-       if(profile?.data?.type!=='user'||ident(profile.data.id)!==row.subject)fail(403,'Key does not match your signed-in account');
+       if(Boolean(row.connected)!==(action==='replace-key'))fail(409,'Reload before changing credentials');
+       const fields=['client_id','client_secret'];
+       const values=fields.map(field=>p.get(field)?.trim());
+       if(fields.some((field,i)=>p.getAll(field).length!==1||!values[i]||!/^[!-~]{1,1024}$/.test(values[i])))fail(400,'Enter the Client ID and Client Secret.');
+       const token=await organizerGrant(env,row,...values);
        const saved=await first(db,'UPDATE organizers SET credentials=?,connected=1,auto=0,status=? WHERE id=? AND lease=? RETURNING id',await seal(env,row.id,token),'waiting',row.id,lock);
        if(!saved)fail(409,'Please try again');
        return;
