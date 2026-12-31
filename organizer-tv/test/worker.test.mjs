@@ -195,12 +195,24 @@ test('organizer app ownership, encrypted storage, re-login, authenticated reads 
  assert.equal((await f.action(b,'list')).status,303);
  assert.deepEqual(f.calls.slice(start).map(x=>x.path),['/oauth/token','/v2.1/me.json','/v2.1/tournaments.json']);
  assert.equal(f.calls.at(-1).auth,'Bearer app-alice-new');
- assert.equal((await f.select(b,101)).status,303);
+ assert.equal((await f.select(b,101,{tableCount:'0'})).status,400);
+ assert.equal((await f.select(b,101,{tableCount:'1'})).status,303);
  assert.equal((await f.action(b,'refresh')).status,303);
- assert(f.calls.slice(-4).every(c=>c.auth==='Bearer app-alice-new'));
+ assert(!f.calls.some(c=>c.path.endsWith('/stations.json')));
+ const snap=(await f.snap('/screen/'+f.db.db.prepare('SELECT display FROM organizers').get().display)).snapshot;
+ assert.equal(snap.tableCount,1);assert.equal(snap.tables.length,1);assert.equal(snap.ready.length,1);
+ assert.equal(snap.tables[0].name,'Ready to play');
+ assert(f.calls.slice(-3).every(c=>c.auth==='Bearer app-alice-new'));
  assert.equal((await f.action(b,'remove-key')).status,400);
  assert(stored());
  assert.equal((await f.action(b,'remove-key',{confirm:'yes'})).status,303);
  assert.match(await (await f.req('/organizer',{cookie:b.cookie})).text(),/Verify and save/);
  assert.equal(stored(),null);f.db.close();
+});
+test('station-free capacity gives underway matches priority over suggested order',()=>{
+ const players=[1,2,3,4].map(i=>rec(i,{name:'Player '+i},'participant'));
+ const matches=[1,2].map(i=>rec(i,{player1_id:2*i-1,player2_id:2*i,state:'open',suggested_play_order:i,underway_at:i===2?'2026-01-01T00:00:00Z':null},'match'));
+ const snap=project({state:'underway'},players,matches,[],settingsOf({tableCount:1}),Date.now());
+ assert.equal(snap.tables[0].name,'In progress');assert.equal(snap.tables[0].match.match,'2');
+ assert.equal(snap.ready[0].match,'1');assert(!/elo|appearances/i.test(JSON.stringify(snap)));
 });
