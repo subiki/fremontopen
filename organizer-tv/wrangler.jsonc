@@ -5,10 +5,10 @@
   "workers_dev": true,
   "preview_urls": false,
   "observability": { "enabled": false },
-  // Keep live OAuth and scheduled collection disabled during initial staging verification.
+  // Identity only. No tournament access or scheduled collection.
   "vars": {
     "TV_ORIGIN": "https://organize.subikistudios.com",
-    "TV_LIVE_ENABLED": "0",
+    "TV_LIVE_ENABLED": "login",
     "TV_AUTO_POLL_ENABLED": "0",
     "TV_TENANT_MONTHLY_CAP": "60",
     "TV_APP_MONTHLY_CAP": "300",
