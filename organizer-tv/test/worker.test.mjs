@@ -172,6 +172,16 @@ test('organizer key ownership, encrypted storage, re-login, authenticated reads 
  const b=await enter();assert(!b.page.includes('Verify and save'));
  assert.equal((await f.action(b,'list')).status,303);
  assert.equal(f.calls.at(-1).auth,'personal-alice');
- assert.equal((await f.action(b,'disconnect')).status,303);
+ assert.match(b.page,/Replace key/);
+ const original=stored();
+ assert.equal((await f.action(b,'replace-key',{key:'personal-bob'})).status,403);
+ assert.equal(stored(),original);
+ assert.equal((await f.action(b,'replace-key',{key:'personal-alice-new'})).status,303);
+ assert.equal((await f.action(b,'list')).status,303);
+ assert.equal(f.calls.at(-1).auth,'personal-alice-new');
+ assert.equal((await f.action(b,'remove-key')).status,400);
+ assert(stored());
+ assert.equal((await f.action(b,'remove-key',{confirm:'yes'})).status,303);
+ assert.match(await (await f.req('/organizer',{cookie:b.cookie})).text(),/Verify and save/);
  assert.equal(stored(),null);f.db.close();
 });
