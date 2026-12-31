@@ -5,10 +5,10 @@
   "workers_dev": true,
   "preview_urls": false,
   "observability": { "enabled": false },
-  // Identity only. No tournament access or scheduled collection.
+  // OAuth identifies the organizer. Manual reads use their verified personal key.
   "vars": {
     "TV_ORIGIN": "https://organize.subikistudios.com",
-    "TV_LIVE_ENABLED": "login",
+    "TV_LIVE_ENABLED": "organizer-key",
     "TV_AUTO_POLL_ENABLED": "0",
     "TV_TENANT_MONTHLY_CAP": "60",
     "TV_APP_MONTHLY_CAP": "300",
@@ -21,3 +21,4 @@
   }],
   "triggers": { "crons": [] }
 }
+
