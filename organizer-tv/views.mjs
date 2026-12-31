@@ -24,3 +24,8 @@ export const screenScript="(()=>{'use strict';const el=id=>document.getElementBy
 export function signedIn(csrf){
  return page('Tournament TV','<main class="admin"><h1>Tournament TV</h1><p>Signed in with Challonge.</p><form method="post" action="/organizer/action"><input type="hidden" name="csrf" value="'+esc(csrf)+'"><button name="action" value="logout">Sign out</button></form></main>');
 }
+
+export function keySetup(csrf){
+ const field='<input type="hidden" name="csrf" value="'+esc(csrf)+'">';
+ return page('Connect Challonge','<main class="admin"><h1>Connect your tournaments</h1><p>Get your <a href="https://challonge.com/settings/developer" target="_blank" rel="noreferrer">personal API v1 key</a> from the same account you signed in with. Keep your OAuth client secret private.</p><p>Tournament TV checks the key against your account and stores it encrypted for future reads. This key may also allow changes to your account. Disconnect to remove it here, or revoke it at Challonge.</p><form method="post" action="/organizer/action">'+field+'<label>Challonge API v1 key <input type="password" name="key" required autocomplete="off" maxlength="512"></label><button name="action" value="connect-key">Verify and save</button></form><form method="post" action="/organizer/action">'+field+'<button name="action" value="logout">Sign out</button></form></main>');
+}
