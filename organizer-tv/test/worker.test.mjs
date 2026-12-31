@@ -74,6 +74,8 @@ test('tenant isolation, stable event switch, public guest reads and no private d
  assert.equal(x.snapshot.event.name,'Alice Cup');assert.equal(y.snapshot.event.name,'Bob Cup');
  assert.equal(x.snapshot.tables[0].name,'Table 1');assert.equal(x.snapshot.tables[0].match.players[0].name,'Alice Cup Player A');assert.equal(x.snapshot.ready[0].side,'B');assert.equal(x.snapshot.ready[0].race,2);
  assert(!JSON.stringify(x).includes('Bob'));assert(!JSON.stringify(x).includes('private-field'));assert(!JSON.stringify(x).includes('example.invalid'));assert(!JSON.stringify(x).includes('token-alice'));
+ assert(!JSON.stringify(x).includes('@alice'));
+ assert(!(await (await f.req(a.screen)).text()).includes('@alice'));
  const before=f.calls.length;for(let n=0;n<5;n++)assert.equal((await f.req(a.screen+'/snapshot')).status,200);assert.equal(f.calls.length,before);
  const tv=await f.req(a.screen);assert.equal(tv.status,200);assert.equal(tv.headers.getSetCookie().length,0);assert.match(await tv.text(),/no TV sign-in/);
  const qr=await f.req(a.screen+'/qr');assert.equal(qr.status,200);assert.equal(qr.headers.get('Content-Type'),'image/svg+xml; charset=utf-8');
@@ -145,7 +147,7 @@ test('identity-only login discards tokens and blocks tournament requests',async(
  assert.equal(r.status,303);
  const cookie=f.take(r,'__Host-organizer_tv_session');
  const page=await (await f.req('/organizer',{cookie})).text();
- assert.match(page,/Signed in with Challonge/);
+ assert.match(page,/Signed in as .*\x40alice/);
  const a={cookie,csrf:page.match(/name="csrf" value="([^"]+)"/)[1]};
  assert.equal(f.db.db.prepare('SELECT credentials FROM organizers').get().credentials,null);
  assert.equal((await f.action(a,'list')).status,403);
@@ -162,14 +164,14 @@ test('organizer key ownership, encrypted storage, re-login, authenticated reads 
   assert(!page.includes('personal-alice'));
   return {cookie,page,csrf:page.match(/name="csrf" value="([^"]+)"/)[1]};
  }
- const a=await enter();assert.match(a.page,/Verify and save/);
+ const a=await enter();assert.match(a.page,/Verify and save/);assert.match(a.page,/@alice/);
  const stored=()=>f.db.db.prepare('SELECT credentials FROM organizers').get().credentials;
  assert.equal((await f.action(a,'connect-key',{key:'personal-bob'})).status,403);
  assert.equal(stored(),null);
  assert.equal((await f.action(a,'connect-key',{key:'personal-alice'})).status,303);
  assert(stored()&&!stored().includes('personal-alice'));
  await f.action(a,'logout');
- const b=await enter();assert(!b.page.includes('Verify and save'));
+ const b=await enter();assert(!b.page.includes('Verify and save'));assert.match(b.page,/@alice/);
  assert.equal((await f.action(b,'list')).status,303);
  assert.equal(f.calls.at(-1).auth,'personal-alice');
  assert.match(b.page,/Replace key/);
