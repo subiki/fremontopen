@@ -30,7 +30,9 @@ export function settingsOf(x={}){
  const safe=Object.create(null);
  for(const [k,v] of Object.entries(aliases)){if(!k||k.length>100||typeof v!=='string'||!v.trim()||v.length>60||['__proto__','constructor','prototype'].includes(k))throw Error('invalid station alias');safe[k]=v.trim()}
  const raceA=race(x.raceA??2),raceB=race(x.raceB??2);
- return {raceA,raceB,breakRule,aliases:safe};
+ const tableCount=x.tableCount??null;
+ if(tableCount!==null&&(!Number.isInteger(tableCount)||tableCount<1||tableCount>32))throw Error('invalid table count');
+ return {raceA,raceB,breakRule,aliases:safe,tableCount};
 }
 export function project(event,participants,matches,stations,settings,stamp){
  const players=new Map(), rows=new Map(), occupied=new Set(), assigned=new Set();
@@ -53,13 +55,21 @@ export function project(event,participants,matches,stations,settings,stamp){
    }
    const round=number(a.round), order=number(a.suggested_play_order);
    const score=text(a.scores_csv??a.score,40);
-   rows.set(id,{state,pids:both?pids:[],order,round,match:String(order??a.identifier??id).slice(0,20),score: /^[\d,\- ]{1,40}$/.test(score)?score:''});
+   rows.set(id,{underway:Boolean(a.underway_at||a.underwayAt),state,pids:both?pids:[],order,round,match:String(order??a.identifier??id).slice(0,20),score: /^[\d,\- ]{1,40}$/.test(score)?score:''});
  }
  const matchView=r=>({match:r.match,round:r.round,side:r.round===null?'':r.round<0?'B':'A',
    race:r.round===null?null:r.round<0?settings.raceB:settings.raceA,score:r.score,
    players:r.pids.map(id=>({name:players.get(id).name}))});
  const tables=[],names=new Set();
- for(const station of stations){
+ const count=settings.tableCount;
+ if(count){
+   for(const [id,r] of rows){
+    if(!r.underway||r.state!=='open')continue;
+    assigned.add(id);for(const pid of r.pids)occupied.add(pid);
+    tables.push({name:'In progress',status:'assigned',match:matchView(r)});
+   }
+ }
+ for(const station of count?[]:stations){
    const p=attrs(station),raw=text(p.name,100),name=settings.aliases[raw]??raw;
    if(!name||names.has(name))throw Error('invalid station');
    names.add(name);
@@ -71,12 +81,22 @@ export function project(event,participants,matches,stations,settings,stamp){
  }
  const started=completed>0||assigned.size>0||[...rows.values()].some(x=>x.state==='open');
  const complete=event.state==='complete'||event.state==='completed'||(rows.size>0&&completed===rows.size);
- const ready=[...rows.entries()].filter(([id,r])=>started&&!complete&&!assigned.has(id)&&r.pids.length===2&&!r.pids.some(x=>occupied.has(x))&&(r.state==='open'||(r.state==='pending'&&r.order!==null)))
+ const ready=[...rows.entries()].filter(([id,r])=>started&&!complete&&!assigned.has(id)&&r.pids.length===2&&!r.pids.some(x=>occupied.has(x))&&(r.state==='open'||(!count&&r.state==='pending'&&r.order!==null)))
  .sort((a,b)=>(a[1].order??1e9)-(b[1].order??1e9)||Math.abs(a[1].round??1e9)-Math.abs(b[1].round??1e9));
+ if(count){
+   for(let i=0;i<ready.length&&tables.length<count;){
+    const [,r]=ready.splice(i,1)[0];
+    if(r.pids.some(pid=>occupied.has(pid)))continue;
+    for(const pid of r.pids)occupied.add(pid);
+    tables.push({name:'Ready to play',status:'ready',match:matchView(r)});
+   }
+   for(let i=ready.length-1;i>=0;i--)if(ready[i][1].pids.some(pid=>occupied.has(pid)))ready.splice(i,1);
+ }
  const validRanks=complete&&players.size>0&&[...players.values()].every(p=>Number.isInteger(p.rank)&&p.rank>=1&&p.rank<=players.size)&&[...players.values()].filter(p=>p.rank===1).length===1;
  const standings=[...players.values()].map(p=>({name:p.name,rank:validRanks?p.rank:null,wins:p.wins,losses:p.losses})).sort((a,b)=>(a.rank??1e9)-(b.rank??1e9)||b.wins-a.wins||a.losses-b.losses||a.name.localeCompare(b.name));
  return {schema:1,event:{name:event.name,bracket:event.bracket,date:event.date,game:event.game,format:event.format},
   asOf:new Date(stamp).toISOString(),phase:complete?'complete':started?'active':'pre-start',progress:{completed,total:rows.size},
   rules:{raceA:settings.raceA,raceB:settings.raceB,breakRule:settings.breakRule},
-  tables:tables.slice(0,32),ready:ready.slice(0,4).map(([,r])=>matchView(r)),readyCount:ready.length,standings:standings.slice(0,32)};
+  tableCount:count,tables:tables.slice(0,32),ready:ready.slice(0,4).map(([,r])=>matchView(r)),readyCount:ready.length,standings:standings.slice(0,32)};
 }
+
