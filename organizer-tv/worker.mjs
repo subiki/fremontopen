@@ -218,7 +218,7 @@ export function makeWorker(fetcher=(...a)=>fetch(...a),clock=()=>Date.now()){
     if(byKey(env)&&!row.connected)return html(keySetup(s.csrf));
     if(loginOnly(env))return html(signedIn(s.csrf));
     const used=await first(db,'SELECT count FROM usage WHERE tenant=? AND month=?',s.tenant,month(stamp));
-    return html(dashboard(origin,row,s.csrf,used?.count??0,tenantCap(env),env.TV_AUTO_POLL_ENABLED==='1',stamp));
+    return html(dashboard(origin,row,s.csrf,used?.count??0,tenantCap(env),env.TV_AUTO_POLL_ENABLED==='1',stamp,byKey(env)));
    }
    if(req.method==='POST'&&path==='/organizer/action'){
     const s=await session(db,req,stamp);if(!s)fail(401,'Sign in required');
@@ -227,8 +227,13 @@ export function makeWorker(fetcher=(...a)=>fetch(...a),clock=()=>Date.now()){
     if(loginOnly(env))fail(403,'Tournament actions disabled');
     await lease(db,s.tenant,stamp,async(row,lock)=>{
       // An organizer is obtained only from the authenticated server session, never a submitted tenant ID.
-      if(byKey(env)&&action==='connect-key'){
-       if(row.connected)fail(409,'Disconnect before replacing a key');
+      if(byKey(env)&&action==='remove-key'){
+       if(p.get('confirm')!=='yes')fail(400,'Confirm removal');
+       await run(db,'UPDATE organizers SET credentials=NULL,connected=0,auto=0,status=? WHERE id=? AND lease=?','disconnected',row.id,lock);
+       return;
+      }
+      if(byKey(env)&&(action==='connect-key'||action==='replace-key')){
+       if(Boolean(row.connected)!==(action==='replace-key'))fail(409,'Reload before changing the saved key');
        const access=p.get('key')?.trim();
        if(p.getAll('key').length!==1||!access||!/^[!-~]{8,512}$/.test(access))fail(400,'Enter your personal API v1 key');
        const token={kind:'v1',access};
@@ -238,7 +243,7 @@ export function makeWorker(fetcher=(...a)=>fetch(...a),clock=()=>Date.now()){
        if(!saved)fail(409,'Please try again');
        return;
       }
-      if(action==='disconnect'){
+      if(!byKey(env)&&action==='disconnect'){
        await run(db,'UPDATE organizers SET credentials=NULL,connected=0,auto=0,status=? WHERE id=? AND lease=?','disconnected',row.id,lock);
        await run(db,'DELETE FROM sessions WHERE tenant=?',row.id);return;
       }
