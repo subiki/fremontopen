@@ -1,5 +1,5 @@
 import {eventOf,ident,settingsOf,project} from './projection.mjs';
-import {dashboard,login,screen,style,screenScript} from './views.mjs';
+import {dashboard,signedIn,login,screen,style,screenScript} from './views.mjs';
 import {qrSvg} from './qr.mjs';
 const api='https://api.challonge.com';
 const callback='/auth/challonge/callback';
@@ -24,7 +24,9 @@ const fail=(code,message)=>{throw new Fault(code,message)};
 function originOf(env){
  try{const u=new URL(env.TV_ORIGIN);if(u.protocol!=='https:'||u.origin!==env.TV_ORIGIN||u.username||u.password||u.port||/(^|\.)fremontopen\.com$/i.test(u.hostname))return null;return u.origin}catch{return null}
 }
-const live=env=>env.TV_LIVE_ENABLED==='1'&&typeof env.TV_OAUTH_CLIENT_ID==='string'&&!!env.TV_OAUTH_CLIENT_ID&&typeof env.TV_OAUTH_CLIENT_SECRET==='string'&&!!env.TV_OAUTH_CLIENT_SECRET&&validKey(env.TV_TOKEN_KEY)&&un64(env.TV_TOKEN_KEY).length===32;
+const loginOnly=env=>env.TV_LIVE_ENABLED==='login';
+const requested=env=>loginOnly(env)?['me']:scopes;
+const live=env=>(loginOnly(env)||env.TV_LIVE_ENABLED==='1')&&typeof env.TV_OAUTH_CLIENT_ID==='string'&&!!env.TV_OAUTH_CLIENT_ID&&typeof env.TV_OAUTH_CLIENT_SECRET==='string'&&!!env.TV_OAUTH_CLIENT_SECRET&&(loginOnly(env)||(validKey(env.TV_TOKEN_KEY)&&un64(env.TV_TOKEN_KEY).length===32));
 const numeric=(s,d,min,max)=>{const n=Number(s);return Number.isInteger(n)&&n>=min&&n<=max?n:d};
 const tenantCap=e=>numeric(e.TV_TENANT_MONTHLY_CAP,60,1,2000);
 const appCap=e=>numeric(e.TV_APP_MONTHLY_CAP,300,1,10000);
@@ -67,7 +69,7 @@ async function form(req,origin,csrf){
  if(p.getAll('csrf').length!==1||p.get('csrf')!==csrf)fail(403,'Request denied');
  return p;
 }
-function tokenShape(payload,stamp,previous=null){
+function tokenShape(payload,stamp,previous,scopes){
  const access=payload?.access_token, refresh=payload?.refresh_token??previous?.refresh;
  const exp=Number(payload?.expires_in);
  const granted=String(payload?.scope??previous?.scope??'').split(/\s+/).filter(Boolean);
@@ -90,7 +92,7 @@ export function makeWorker(fetcher=(...a)=>fetch(...a),clock=()=>Date.now()){
  const authHeaders=t=>({'Authorization':'Bearer '+t,'Authorization-Type':'v2','Accept':'application/json','Content-Type':'application/vnd.api+json'});
  async function exchange(env,id,params,previous=null){
   const body=new URLSearchParams({...params,client_id:env.TV_OAUTH_CLIENT_ID,client_secret:env.TV_OAUTH_CLIENT_SECRET});
-  return tokenShape(await provider(env,id,'/oauth/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded','Accept':'application/json'},body}),clock(),previous);
+  return tokenShape(await provider(env,id,'/oauth/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded','Accept':'application/json'},body}),clock(),previous,requested(env));
  }
  async function tokens(env,row,leaseId){
   if(!row.connected||!row.credentials)fail(401,'Reconnect Challonge');
@@ -174,7 +176,7 @@ export function makeWorker(fetcher=(...a)=>fetch(...a),clock=()=>Date.now()){
     const state=rand(), browser=rand();
     await run(db,'DELETE FROM oauth_states WHERE expires<=?',stamp);
     await run(db,'INSERT INTO oauth_states(state,browser,expires) VALUES(?,?,?)',await digest(state),await digest(browser),stamp+300000);
-    const query=new URLSearchParams({client_id:env.TV_OAUTH_CLIENT_ID,redirect_uri:origin+callback,response_type:'code',scope:scopes.join(' '),state});
+    const query=new URLSearchParams({client_id:env.TV_OAUTH_CLIENT_ID,redirect_uri:origin+callback,response_type:'code',scope:requested(env).join(' '),state});
     return move(api+'/oauth/authorize?'+query,[cookie(tn,browser,300)]);
    }
    if(req.method==='GET'&&path===callback){
@@ -195,7 +197,7 @@ export function makeWorker(fetcher=(...a)=>fetch(...a),clock=()=>Date.now()){
      await lease(db,organizer.id,clock(),async(row,leaseId)=>{
        // The two pre-identity attempts are app-capped and charged to the organizer only after resolving identity.
        await charge(db,row.id,tenantCap(env),clock(),2);
-       await run(db,'UPDATE organizers SET credentials=?,connected=1,status=?,auto=0 WHERE id=? AND lease=?',await seal(env,row.id,token),'stale',row.id,leaseId);
+       if(!loginOnly(env))await run(db,'UPDATE organizers SET credentials=?,connected=1,status=?,auto=0 WHERE id=? AND lease=?',await seal(env,row.id,token),'stale',row.id,leaseId);
        if(prior)await run(db,'DELETE FROM sessions WHERE id=?',prior.id);
        await run(db,'DELETE FROM sessions WHERE expires<=?',stamp);
        await run(db,'INSERT INTO sessions(id,tenant,csrf,expires) VALUES(?,?,?,?)',sessionId,row.id,rand(),stamp+43200000);
@@ -207,6 +209,7 @@ export function makeWorker(fetcher=(...a)=>fetch(...a),clock=()=>Date.now()){
     const s=await session(db,req,stamp);if(!s)return html(login(live(env)));
     const row=await first(db,'SELECT id,display,connected,events,selected,settings,status,auto,next_due FROM organizers WHERE id=?',s.tenant);
     if(!row)return html(login(live(env)));
+    if(loginOnly(env))return html(signedIn(s.csrf));
     const used=await first(db,'SELECT count FROM usage WHERE tenant=? AND month=?',s.tenant,month(stamp));
     return html(dashboard(origin,row,s.csrf,used?.count??0,tenantCap(env),env.TV_AUTO_POLL_ENABLED==='1',stamp));
    }
@@ -214,6 +217,7 @@ export function makeWorker(fetcher=(...a)=>fetch(...a),clock=()=>Date.now()){
     const s=await session(db,req,stamp);if(!s)fail(401,'Sign in required');
     const p=await form(req,origin,s.csrf), action=p.get('action');
     if(action==='logout'){await run(db,'DELETE FROM sessions WHERE id=?',s.id);return move('/organizer',[cookie(sn,'',0)])}
+    if(loginOnly(env))fail(403,'Tournament actions disabled');
     await lease(db,s.tenant,stamp,async(row,lock)=>{
       // An organizer is obtained only from the authenticated server session, never a submitted tenant ID.
       if(action==='disconnect'){
@@ -250,7 +254,7 @@ export function makeWorker(fetcher=(...a)=>fetch(...a),clock=()=>Date.now()){
  }
  return {async fetch(req,env){try{return await handle(req,env)}catch(e){return errorResponse(e)}},
  async scheduled(_event,env){
-   if(!originOf(env)||!env.TV_DB||!live(env)||env.TV_AUTO_POLL_ENABLED!=='1')return;
+   if(loginOnly(env)||!originOf(env)||!env.TV_DB||!live(env)||env.TV_AUTO_POLL_ENABLED!=='1')return;
    const due=await all(env.TV_DB,'SELECT id FROM organizers WHERE auto=1 AND connected=1 AND selected IS NOT NULL AND next_due<=? AND lease_until<=? ORDER BY next_due LIMIT 5',clock(),clock());
    for(const x of due){try{await lease(env.TV_DB,x.id,clock(),async(row,token)=>{if(row.auto&&row.connected&&row.next_due<=clock())await refresh(env,row,token)})}catch{}}
  }};
