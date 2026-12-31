@@ -1,5 +1,5 @@
 import {eventOf,ident,settingsOf,project} from './projection.mjs';
-import {dashboard,signedIn,login,screen,style,screenScript} from './views.mjs';
+import {dashboard,keySetup,signedIn,login,screen,style,screenScript} from './views.mjs';
 import {qrSvg} from './qr.mjs';
 const api='https://api.challonge.com';
 const callback='/auth/challonge/callback';
@@ -25,8 +25,9 @@ function originOf(env){
  try{const u=new URL(env.TV_ORIGIN);if(u.protocol!=='https:'||u.origin!==env.TV_ORIGIN||u.username||u.password||u.port||/(^|\.)fremontopen\.com$/i.test(u.hostname))return null;return u.origin}catch{return null}
 }
 const loginOnly=env=>env.TV_LIVE_ENABLED==='login';
-const requested=env=>loginOnly(env)?['me']:scopes;
-const live=env=>(loginOnly(env)||env.TV_LIVE_ENABLED==='1')&&typeof env.TV_OAUTH_CLIENT_ID==='string'&&!!env.TV_OAUTH_CLIENT_ID&&typeof env.TV_OAUTH_CLIENT_SECRET==='string'&&!!env.TV_OAUTH_CLIENT_SECRET&&(loginOnly(env)||(validKey(env.TV_TOKEN_KEY)&&un64(env.TV_TOKEN_KEY).length===32));
+const byKey=env=>env.TV_LIVE_ENABLED==='organizer-key';
+const requested=env=>loginOnly(env)||byKey(env)?['me']:scopes;
+const live=env=>(loginOnly(env)||byKey(env)||env.TV_LIVE_ENABLED==='1')&&typeof env.TV_OAUTH_CLIENT_ID==='string'&&!!env.TV_OAUTH_CLIENT_ID&&typeof env.TV_OAUTH_CLIENT_SECRET==='string'&&!!env.TV_OAUTH_CLIENT_SECRET&&(loginOnly(env)||(validKey(env.TV_TOKEN_KEY)&&un64(env.TV_TOKEN_KEY).length===32));
 const numeric=(s,d,min,max)=>{const n=Number(s);return Number.isInteger(n)&&n>=min&&n<=max?n:d};
 const tenantCap=e=>numeric(e.TV_TENANT_MONTHLY_CAP,60,1,2000);
 const appCap=e=>numeric(e.TV_APP_MONTHLY_CAP,300,1,10000);
@@ -97,6 +98,11 @@ export function makeWorker(fetcher=(...a)=>fetch(...a),clock=()=>Date.now()){
  async function tokens(env,row,leaseId){
   if(!row.connected||!row.credentials)fail(401,'Reconnect Challonge');
   let token=await open(env,row.id,row.credentials);
+  if(byKey(env)){
+   if(token.kind!=='v1'||!token.access)fail(401,'Connect your personal key');
+   return token;
+  }
+  if(token.kind==='v1')fail(401,'Reconnect Challonge');
   if(token.expires<=clock()+60000){
    token=await exchange(env,row.id,{grant_type:'refresh_token',refresh_token:token.refresh},token);
    const result=await first(env.TV_DB,'UPDATE organizers SET credentials=? WHERE id=? AND lease=? RETURNING id',await seal(env,row.id,token),row.id,leaseId);
@@ -106,7 +112,7 @@ export function makeWorker(fetcher=(...a)=>fetch(...a),clock=()=>Date.now()){
  }
  async function get(env,id,token,path,params={}){
   const search=new URLSearchParams(params);
-  return provider(env,id,'/v2.1'+path+(search.size?'?'+search:''),{method:'GET',headers:authHeaders(token.access)});
+  return provider(env,id,'/v2.1'+path+(search.size?'?'+search:''),{method:'GET',headers:token.kind==='v1'?{...authHeaders(token.access),Authorization:token.access,'Authorization-Type':'v1'}:authHeaders(token.access)});
  }
  async function list(env,id,token,path,params={}){
   const out=[],seen=new Set();
@@ -197,7 +203,7 @@ export function makeWorker(fetcher=(...a)=>fetch(...a),clock=()=>Date.now()){
      await lease(db,organizer.id,clock(),async(row,leaseId)=>{
        // The two pre-identity attempts are app-capped and charged to the organizer only after resolving identity.
        await charge(db,row.id,tenantCap(env),clock(),2);
-       if(!loginOnly(env))await run(db,'UPDATE organizers SET credentials=?,connected=1,status=?,auto=0 WHERE id=? AND lease=?',await seal(env,row.id,token),'stale',row.id,leaseId);
+       if(!loginOnly(env)&&!byKey(env))await run(db,'UPDATE organizers SET credentials=?,connected=1,status=?,auto=0 WHERE id=? AND lease=?',await seal(env,row.id,token),'stale',row.id,leaseId);
        if(prior)await run(db,'DELETE FROM sessions WHERE id=?',prior.id);
        await run(db,'DELETE FROM sessions WHERE expires<=?',stamp);
        await run(db,'INSERT INTO sessions(id,tenant,csrf,expires) VALUES(?,?,?,?)',sessionId,row.id,rand(),stamp+43200000);
@@ -209,6 +215,7 @@ export function makeWorker(fetcher=(...a)=>fetch(...a),clock=()=>Date.now()){
     const s=await session(db,req,stamp);if(!s)return html(login(live(env)));
     const row=await first(db,'SELECT id,display,connected,events,selected,settings,status,auto,next_due FROM organizers WHERE id=?',s.tenant);
     if(!row)return html(login(live(env)));
+    if(byKey(env)&&!row.connected)return html(keySetup(s.csrf));
     if(loginOnly(env))return html(signedIn(s.csrf));
     const used=await first(db,'SELECT count FROM usage WHERE tenant=? AND month=?',s.tenant,month(stamp));
     return html(dashboard(origin,row,s.csrf,used?.count??0,tenantCap(env),env.TV_AUTO_POLL_ENABLED==='1',stamp));
@@ -220,6 +227,17 @@ export function makeWorker(fetcher=(...a)=>fetch(...a),clock=()=>Date.now()){
     if(loginOnly(env))fail(403,'Tournament actions disabled');
     await lease(db,s.tenant,stamp,async(row,lock)=>{
       // An organizer is obtained only from the authenticated server session, never a submitted tenant ID.
+      if(byKey(env)&&action==='connect-key'){
+       if(row.connected)fail(409,'Disconnect before replacing a key');
+       const access=p.get('key')?.trim();
+       if(p.getAll('key').length!==1||!access||!/^[!-~]{8,512}$/.test(access))fail(400,'Enter your personal API v1 key');
+       const token={kind:'v1',access};
+       const profile=await get(env,row.id,token,'/me.json');
+       if(profile?.data?.type!=='user'||ident(profile.data.id)!==row.subject)fail(403,'Key does not match your signed-in account');
+       const saved=await first(db,'UPDATE organizers SET credentials=?,connected=1,auto=0,status=? WHERE id=? AND lease=? RETURNING id',await seal(env,row.id,token),'waiting',row.id,lock);
+       if(!saved)fail(409,'Please try again');
+       return;
+      }
       if(action==='disconnect'){
        await run(db,'UPDATE organizers SET credentials=NULL,connected=0,auto=0,status=? WHERE id=? AND lease=?','disconnected',row.id,lock);
        await run(db,'DELETE FROM sessions WHERE tenant=?',row.id);return;
@@ -260,3 +278,4 @@ export function makeWorker(fetcher=(...a)=>fetch(...a),clock=()=>Date.now()){
  }};
 }
 export default makeWorker();
+
