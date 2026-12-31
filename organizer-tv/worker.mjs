@@ -175,8 +175,8 @@ export function makeWorker(fetcher=(...a)=>fetch(...a),clock=()=>Date.now()){
    }
    const participants=await list(env,row.id,token,base+'/participants.json',params),
      matches=await list(env,row.id,token,base+'/matches.json',params),
-     stations=await list(env,row.id,token,base+'/stations.json',params);
-   const snapshot=project(current,participants,matches,stations,settingsOf(parse(row.settings,{})),clock());
+     stations=byKey(env)?[]:await list(env,row.id,token,base+'/stations.json',params);
+   const snapshot=project(current,participants,matches,stations,settingsOf({... (byKey(env)?{tableCount:4}:{}),...parse(row.settings,{})}),clock());
    const stamp=clock();
    // Publish only while the same tenant, selected event and collector lease still match.
    const saved=await first(env.TV_DB,'INSERT INTO snapshots(tenant,event,payload,updated) SELECT id,?,?,? FROM organizers WHERE id=? AND selected=? AND lease=? ON CONFLICT(tenant,event) DO UPDATE SET payload=excluded.payload,updated=excluded.updated RETURNING event',event.id,JSON.stringify(snapshot),stamp,row.id,event.id,leaseId);
@@ -295,7 +295,7 @@ export function makeWorker(fetcher=(...a)=>fetch(...a),clock=()=>Date.now()){
       if(action==='select'){
        const id=ident(p.get('event'));
        if(!id||!parse(row.events,[]).some(x=>x.id===id))fail(404,'Event not in your tournament list');
-       let settings;try{settings=settingsOf({raceA:Number(p.get('raceA')),raceB:Number(p.get('raceB')),breakRule:p.get('breakRule'),aliases:JSON.parse(p.get('aliases')||'{}')})}catch{fail(400,'Invalid race or station settings')}
+       let settings;try{settings=settingsOf({tableCount:byKey(env)?Number(p.get('tableCount')??4):null,raceA:Number(p.get('raceA')),raceB:Number(p.get('raceB')),breakRule:p.get('breakRule'),aliases:JSON.parse(p.get('aliases')||'{}')})}catch{fail(400,'Check race lengths and table count (1–32)')}
        await run(db,'UPDATE organizers SET selected=?,settings=?,auto=?,status=?,next_due=0 WHERE id=? AND lease=?',id,JSON.stringify(settings),+(p.get('auto')==='1'&&env.TV_AUTO_POLL_ENABLED==='1'),'waiting',row.id,lock);
        // A switch does not show a previous cached event; first refresh must revalidate visibility.
        await run(db,'DELETE FROM snapshots WHERE tenant=? AND event=?',row.id,id);
