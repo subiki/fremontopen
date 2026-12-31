@@ -199,6 +199,9 @@ export function makeWorker(fetcher=(...a)=>fetch(...a),clock=()=>Date.now()){
      await run(db,'INSERT INTO organizers(id,subject,display) VALUES(?,?,?) ON CONFLICT(subject) DO NOTHING',rand(),subject,rand());
      const organizer=await first(db,'SELECT id FROM organizers WHERE subject=?',subject);
      const value=rand(), sessionId=await digest(value);
+     // Cache only the account label for this session. Identity remains the immutable subject.
+     const username=profile.data.attributes?.username;
+     await run(db,'CREATE TABLE IF NOT EXISTS session_names (session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE, username TEXT NOT NULL)');
      const prior=await session(db,req,stamp);
      await lease(db,organizer.id,clock(),async(row,leaseId)=>{
        // The two pre-identity attempts are app-capped and charged to the organizer only after resolving identity.
@@ -207,16 +210,20 @@ export function makeWorker(fetcher=(...a)=>fetch(...a),clock=()=>Date.now()){
        if(prior)await run(db,'DELETE FROM sessions WHERE id=?',prior.id);
        await run(db,'DELETE FROM sessions WHERE expires<=?',stamp);
        await run(db,'INSERT INTO sessions(id,tenant,csrf,expires) VALUES(?,?,?,?)',sessionId,row.id,rand(),stamp+43200000);
+       if(typeof username==='string'&&username.trim())await run(db,'INSERT INTO session_names(session_id,username) VALUES(?,?)',sessionId,username.trim().slice(0,128));
      });
      return move('/organizer',[...clear,cookie(sn,value,43200)]);
     }catch(e){return response(e instanceof Fault&&e.code===503?'Sign-in unavailable':'Sign-in denied; return to the organizer dashboard',e instanceof Fault?e.code:503,{},clear)}
    }
    if(req.method==='GET'&&(path==='/'||path==='/organizer')){
     const s=await session(db,req,stamp);if(!s)return html(login(live(env)));
-    const row=await first(db,'SELECT id,display,connected,events,selected,settings,status,auto,next_due FROM organizers WHERE id=?',s.tenant);
+    const row=await first(db,'SELECT id,subject,display,connected,events,selected,settings,status,auto,next_due FROM organizers WHERE id=?',s.tenant);
     if(!row)return html(login(live(env)));
-    if(byKey(env)&&!row.connected)return html(keySetup(s.csrf));
-    if(loginOnly(env))return html(signedIn(s.csrf));
+    const hasNames=await first(db,"SELECT name FROM sqlite_master WHERE type='table' AND name='session_names'");
+    const label=hasNames?await first(db,'SELECT username FROM session_names WHERE session_id=?',s.id):null;
+    row.account=label?.username?'@'+label.username:'Challonge ID '+row.subject+' (sign out and back in to see your username)';
+    if(byKey(env)&&!row.connected)return html(keySetup(s.csrf,row.account));
+    if(loginOnly(env))return html(signedIn(s.csrf,row.account));
     const used=await first(db,'SELECT count FROM usage WHERE tenant=? AND month=?',s.tenant,month(stamp));
     return html(dashboard(origin,row,s.csrf,used?.count??0,tenantCap(env),env.TV_AUTO_POLL_ENABLED==='1',stamp,byKey(env)));
    }
