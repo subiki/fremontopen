@@ -6,14 +6,17 @@
   "preview_urls": false,
   "observability": { "enabled": false },
   "vars": {
-    "TV_ORIGIN": "",
+    "TV_ORIGIN": "https://organizer.subikistudios.com",
     "TV_LIVE_ENABLED": "0",
     "TV_AUTO_POLL_ENABLED": "0",
     "TV_TENANT_MONTHLY_CAP": "60",
     "TV_APP_MONTHLY_CAP": "300",
     "TV_POLL_SECONDS": "120"
   },
-  // Bind an entirely new staging D1 database named TV_DB.
-  // Never use a Fremont Open production binding.
+  "d1_databases": [{
+    "binding": "TV_DB",
+    "database_name": "organizer-tv",
+    "database_id": "79a5f600-b423-4bcc-abd0-8b2f2145d0ce"
+  }],
   "triggers": { "crons": [] }
 }
