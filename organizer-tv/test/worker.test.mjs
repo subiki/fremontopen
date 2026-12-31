@@ -42,13 +42,13 @@ function fixture(overrides={}){
  const worker=makeWorker(fetcher,()=>stamp);
  const req=(path,{method='GET',cookie='',originHeader,form,hostname=origin}={})=>worker.fetch(new Request(hostname+path,{method,headers:{...(cookie?{Cookie:cookie}:{}),...(originHeader!==undefined?{Origin:originHeader}:{}),...(form?{'Content-Type':'application/x-www-form-urlencoded'}:{})},...(form?{body:new URLSearchParams(form)}:{})}),env);
  const take=(r,name)=>r.headers.getSetCookie().find(x=>x.startsWith(name+'='))?.split(';')[0]??'';
- async function begin(){const r=await req('/auth/challonge/start');assert.equal(r.status,303);const u=new URL(r.headers.get('Location'));assert.equal(u.origin,'https://api.challonge.com');assert.equal(u.searchParams.get('redirect_uri'),origin+'/auth/challonge/callback');assert.equal(u.searchParams.get('scope'),scope);assert.match(r.headers.get('Set-Cookie'),/Secure; HttpOnly; SameSite=Lax/);return {state:u.searchParams.get('state'),cookie:take(r,'__Host-organizer_tv_oauth')}}
+ async function begin(){const r=await req('/auth/challonge/start');assert.equal(r.status,303);const u=new URL(r.headers.get('Location'));assert.equal(u.origin,'https://api.challonge.com');assert.equal(u.searchParams.get('redirect_uri'),origin+'/auth/challonge/callback');assert.equal(u.searchParams.get('scope'),env.TV_LIVE_ENABLED==='login'?'me':scope);assert.match(r.headers.get('Set-Cookie'),/Secure; HttpOnly; SameSite=Lax/);return {state:u.searchParams.get('state'),cookie:take(r,'__Host-organizer_tv_oauth')}}
  async function finish(x,who='alice'){return req('/auth/challonge/callback?state='+x.state+'&code='+who,{cookie:x.cookie})}
  async function sign(who='alice'){const r=await finish(await begin(),who);assert.equal(r.status,303,await r.text());const cookie=take(r,'__Host-organizer_tv_session');assert(cookie);const page=await (await req('/organizer',{cookie})).text();return {cookie,csrf:page.match(/name="csrf" value="([^"]+)"/)[1],screen:page.match(/https:\/\/organizer-stage\.example\.invalid(\/screen\/[A-Za-z0-9_-]{43})/)[1]}}
  const action=(s,action,other={},options={})=>req('/organizer/action',{method:'POST',cookie:s.cookie,originHeader:origin,form:{csrf:s.csrf,action,...other},...options});
  const select=(s,id,more={})=>action(s,'select',{event:String(id),raceA:'3',raceB:'2',breakRule:'Loser breaks',aliases:'{"Table Alpha":"Table 1"}',...more});
  const snap=async path=>(await req(path+'/snapshot')).json();
- return {db,env,calls,control,req,begin,finish,sign,action,select,snap,worker,advance:n=>stamp+=n};
+ return {take,db,env,calls,control,req,begin,finish,sign,action,select,snap,worker,advance:n=>stamp+=n};
 }
 test('missing credentials and wrong origin fail closed; production route untouched',async()=>{
  const f=fixture({TV_LIVE_ENABLED:'0'});assert.equal((await f.req('/auth/challonge/start')).status,503);assert.equal((await f.req('/tv')).status,404);
@@ -136,4 +136,20 @@ test('global app cap stops upstream requests and sign-out revokes session',async
 test('invalid origin/production origin and invalid display reject without upstream',async()=>{
  const f=fixture();assert.equal((await f.req('/screen/'+'x'.repeat(43))).status,404);
  f.env.TV_ORIGIN='https://www.fremontopen.com';assert.equal((await f.req('/auth/challonge/start',{hostname:f.env.TV_ORIGIN})).status,404);assert.equal(f.calls.length,0);f.db.close();
+});
+
+test('identity-only login discards tokens and blocks tournament requests',async()=>{
+ const f=fixture({TV_LIVE_ENABLED:'login',TV_TOKEN_KEY:''});
+ f.control.scope='me';
+ const r=await f.finish(await f.begin());
+ assert.equal(r.status,303);
+ const cookie=f.take(r,'__Host-organizer_tv_session');
+ const page=await (await f.req('/organizer',{cookie})).text();
+ assert.match(page,/Signed in with Challonge/);
+ const a={cookie,csrf:page.match(/name="csrf" value="([^"]+)"/)[1]};
+ assert.equal(f.db.db.prepare('SELECT credentials FROM organizers').get().credentials,null);
+ assert.equal((await f.action(a,'list')).status,403);
+ assert.equal((await f.action(a,'logout')).status,303);
+ assert.equal(f.calls.length,2);
+ f.db.close();
 });
