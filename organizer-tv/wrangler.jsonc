@@ -7,7 +7,7 @@
   "observability": { "enabled": false },
   // Keep live OAuth and scheduled collection disabled during initial staging verification.
   "vars": {
-    "TV_ORIGIN": "https://organizer.subikistudios.com",
+    "TV_ORIGIN": "https://organize.subikistudios.com",
     "TV_LIVE_ENABLED": "0",
     "TV_AUTO_POLL_ENABLED": "0",
     "TV_TENANT_MONTHLY_CAP": "60",
