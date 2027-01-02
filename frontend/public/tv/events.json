@@ -6,8 +6,21 @@
       "starts_at": "2026-12-26T12:00:00-08:00",
       "collection_start": "2026-12-26T12:45:00-08:00",
       "collection_end": "2026-12-26T19:00:00-08:00",
-      "ball": 8, "race_a": 2, "race_b": 2, "break_rule": "Loser breaks",
+      "ball": 8,
+      "race_a": 2,
+      "race_b": 2,
+      "break_rule": "Loser breaks",
       "archived": true
+    },
+    {
+      "slug": "4bs9ball010227",
+      "starts_at": "2027-01-02T12:00:00-08:00",
+      "collection_start": "2027-01-02T12:45:00-08:00",
+      "collection_end": "2027-01-02T19:00:00-08:00",
+      "ball": 9,
+      "race_a": 3,
+      "race_b": 2,
+      "break_rule": "Loser breaks"
     }
   ]
 }
