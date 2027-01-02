@@ -18,6 +18,10 @@ const headers={'Cache-Control':'private, no-store, max-age=0','Referrer-Policy':
 const response=(body,status=200,extra={},cookies=[])=>{const h=new Headers({...headers,...extra});for(const c of cookies)h.append('Set-Cookie',c);return new Response(body,{status,headers:h})};
 const json=(body,status=200)=>response(JSON.stringify(body),status,{'Content-Type':'application/json; charset=utf-8'});
 const html=(body,status=200,cookies=[])=>response(body,status,{'Content-Type':'text/html; charset=utf-8'},cookies);
+// Organizer form navigations need an actual same-origin Origin header.
+// A no-referrer page makes native POSTs send Origin: null (Fetch standard).
+// Keep no-referrer on public display links, OAuth responses, and unauthenticated pages.
+const organizerHtml=body=>response(body,200,{'Content-Type':'text/html; charset=utf-8','Referrer-Policy':'same-origin'});
 const move=(location,cookies=[])=>response(null,303,{Location:location},cookies);
 class Fault extends Error{constructor(code,message){super(message);this.code=code}}
 const fail=(code,message)=>{throw new Fault(code,message)};
@@ -249,10 +253,10 @@ export function makeWorker(fetcher=(...a)=>fetch(...a),clock=()=>Date.now()){
     const hasNames=await first(db,"SELECT name FROM sqlite_master WHERE type='table' AND name='session_names'");
     const label=hasNames?await first(db,'SELECT username FROM session_names WHERE session_id=?',s.id):null;
     row.account=label?.username?'@'+label.username:'Challonge ID '+row.subject+' (sign out and back in to see your username)';
-    if(byKey(env)&&!row.connected)return html(keySetup(s.csrf,row.account));
-    if(loginOnly(env))return html(signedIn(s.csrf,row.account));
+    if(byKey(env)&&!row.connected)return organizerHtml(keySetup(s.csrf,row.account));
+    if(loginOnly(env))return organizerHtml(signedIn(s.csrf,row.account));
     const used=await first(db,'SELECT count FROM usage WHERE tenant=? AND month=?',s.tenant,month(stamp));
-    return html(dashboard(origin,row,s.csrf,used?.count??0,tenantCap(env),env.TV_AUTO_POLL_ENABLED==='1',stamp,byKey(env)));
+    return organizerHtml(dashboard(origin,row,s.csrf,used?.count??0,tenantCap(env),env.TV_AUTO_POLL_ENABLED==='1',stamp,byKey(env)));
    }
    if(req.method==='POST'&&path==='/organizer/action'){
     const s=await session(db,req,stamp);if(!s)fail(401,'Sign in required');
