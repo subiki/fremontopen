@@ -10,6 +10,8 @@ const b64=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/=/
 const un64=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/').padEnd(Math.ceil(s.length/4)*4,'=')),c=>c.charCodeAt(0));
 const rand=()=>b64(crypto.getRandomValues(new Uint8Array(32)));
 const validKey=s=>typeof s==='string'&&/^[A-Za-z0-9_-]{43}$/.test(s);
+const shortLink=value=>value&&typeof value.enabled==='boolean'&&typeof value.url==='string'&&/^https:\/\/qr\.subikistudios\.com\/\?tv[0-9]{6}$/.test(value.url)?{url:value.url,enabled:value.enabled}:null;
+
 const digest=async s=>b64(await crypto.subtle.digest('SHA-256',enc.encode(s)));
 const cookie=(name,value,age)=>name+'='+value+'; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age='+age;
 const getCookie=(req,name)=>{const a=(req.headers.get('Cookie')??'').split(';').map(s=>s.trim()).filter(s=>s.startsWith(name+'='));return a.length===1?a[0].slice(name.length+1):''};
@@ -246,6 +248,17 @@ export function makeWorker(fetcher=(...a)=>fetch(...a),clock=()=>Date.now()){
      return move('/organizer',[...clear,cookie(sn,value,43200)]);
     }catch(e){return response(e instanceof Fault&&e.code===503?'Sign-in unavailable':'Sign-in denied; return to the organizer dashboard',e instanceof Fault?e.code:503,{},clear)}
    }
+   if(req.method==='GET'&&path==='/organizer/short-qr'){
+    const s=await session(db,req,stamp);if(!s)fail(401,'Sign in required');
+    if(!env.QR_TV)fail(503,'Short links unavailable');
+    const row=await first(db,'SELECT display FROM organizers WHERE id=?',s.tenant);
+    if(!row)fail(404,'Not found');
+    let link;
+    try{link=shortLink(await env.QR_TV.read(row.display))}catch{fail(503,'Short link unavailable')}
+    if(!link?.enabled)fail(404,'Short link unavailable');
+    const svg=qrSvg(link.url);
+    return response(svg,200,{'Content-Type':'image/svg+xml; charset=utf-8'});
+   }
    if(req.method==='GET'&&(path==='/'||path==='/organizer')){
     const s=await session(db,req,stamp);if(!s)return html(login(live(env)));
     const row=await first(db,'SELECT id,subject,display,connected,events,selected,settings,status,auto,next_due FROM organizers WHERE id=?',s.tenant);
@@ -256,7 +269,11 @@ export function makeWorker(fetcher=(...a)=>fetch(...a),clock=()=>Date.now()){
     if(byKey(env)&&!row.connected)return organizerHtml(keySetup(s.csrf,row.account));
     if(loginOnly(env))return organizerHtml(signedIn(s.csrf,row.account));
     const used=await first(db,'SELECT count FROM usage WHERE tenant=? AND month=?',s.tenant,month(stamp));
-    return organizerHtml(dashboard(origin,row,s.csrf,used?.count??0,tenantCap(env),env.TV_AUTO_POLL_ENABLED==='1',stamp,byKey(env)));
+    let short=null,shortUnavailable=false;
+    if(env.QR_TV){
+      try{short=shortLink(await env.QR_TV.read(row.display))}catch{shortUnavailable=true}
+    }
+    return organizerHtml(dashboard(origin,row,s.csrf,used?.count??0,tenantCap(env),env.TV_AUTO_POLL_ENABLED==='1',stamp,byKey(env),{available:!!env.QR_TV,link:short,unavailable:shortUnavailable}));
    }
    if(req.method==='POST'&&path==='/organizer/action'){
     const s=await session(db,req,stamp);if(!s)fail(401,'Sign in required');
@@ -283,6 +300,14 @@ export function makeWorker(fetcher=(...a)=>fetch(...a),clock=()=>Date.now()){
       if(!byKey(env)&&action==='disconnect'){
        await run(db,'UPDATE organizers SET credentials=NULL,connected=0,auto=0,status=? WHERE id=? AND lease=?','disconnected',row.id,lock);
        await run(db,'DELETE FROM sessions WHERE tenant=?',row.id);return;
+      }
+      if(action==='short-link'){
+       if(!row.connected)fail(401,'Reconnect Challonge');
+       if(!env.QR_TV)fail(503,'Short links are not configured; use the full TV link');
+       try{
+        if(!shortLink(await env.QR_TV.ensure(row.display)))throw Error('Invalid short link');
+       }catch{fail(503,'Short link unavailable; use the full TV link or retry')}
+       return;
       }
       if(action==='rotate'){await run(db,'UPDATE organizers SET display=? WHERE id=? AND lease=?',rand(),row.id,lock);return}
       if(action==='unpublish'){await run(db,'UPDATE organizers SET selected=NULL,auto=0,status=? WHERE id=? AND lease=?','waiting',row.id,lock);await run(db,'DELETE FROM snapshots WHERE tenant=?',row.id);return}
