@@ -120,8 +120,13 @@ class TVTests(unittest.TestCase):
     def test_event_registry_rejects_archive_and_unregistered(self):
         with self.assertRaises(Stop):
             load_event_catalog("4bs8ball122626","frontend/public/tv/events.json")
-        with self.assertRaises(Stop):
-            load_event_catalog("4bs9ball010227","frontend/public/tv/events.json")
+        import json,tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"events.json"
+            p.write_text(json.dumps({"schema":1,"events":[]}))
+            with self.assertRaises(Stop):
+                load_event_catalog("4bs9ball010227",p)
     def test_event_registry_validates_registered_future_event(self):
         import json,tempfile
         from pathlib import Path
@@ -148,6 +153,26 @@ class TVTests(unittest.TestCase):
             with self.assertRaises(Stop):
                 client.list("stations")
             self.assertEqual(opener.call_count,1)
+    def test_uncapped_registered_event_counts_requests_and_stops_on_provider_error(self):
+        from urllib.error import HTTPError
+        import scripts.live_tv_snapshot as collector
+        with patch.multiple(collector, SLUG=collector.SLUG, BASE=collector.BASE,
+                            START=collector.START, END=collector.END, CAP=collector.CAP,
+                            EVENT=collector.EVENT):
+            collector.configure_event("4bs9ball010227","frontend/public/tv/events.json",None)
+            self.assertIsNone(collector.CAP)
+            client=Client("test",650)
+            now=datetime(2027,1,2,21,tzinfo=timezone.utc)
+            with patch.object(collector,"utcnow",return_value=now), \
+                 patch.object(collector,"build_opener") as opener, \
+                 patch.object(collector.json,"load",return_value={"data":[]}):
+                self.assertEqual(client.list("matches"),[])
+                self.assertEqual(client.used,651)
+                opener.return_value.open.side_effect=HTTPError("https://example.com",429,"rate limited",{},None)
+                with self.assertRaisesRegex(Stop,"HTTP 429"):
+                    client.list("stations")
+                self.assertEqual(client.used,652)
+                self.assertEqual(opener.call_count,2)
     def test_progress_and_event_metadata(self):
         s=self.get([match(10,1,2,1,state="complete"),match(11,3,4,2)])
         self.assertEqual(s["progress"],{"completed":1,"total":2})
