@@ -41,3 +41,7 @@ A screen URL is an intentionally shared capability; anyone with its address can 
 ## Security scope
 
 Offline tests prove the isolated API shape, tenant/session boundaries, bounded local accounting and no provider access from TV reads. They do not prove actual OAuth provider acceptance, current app quota-owner attribution, edge runtime semantics, actual Cloudflare settings, or public deployment behavior. Rotate the staging secret key only with a deliberate reconnect plan because old encrypted credentials cannot be decrypted afterward.
+
+### Short TV links (Subiki QR)
+
+Deploy the QR service's named `OrganizerTvLinks` entrypoint first. The organizer staging Worker binds only that entrypoint via `QR_TV`; no additional credentials or DB are needed. Once signed in and connected, click **Generate short TV link** to allocate a public `qr.subikistudios.com/?tv123456`-style address and QR specifically for the current permanent TV display. Event switching does not change the address; explicit reset invalidates the old direct and short addresses, and the organizer can generate a new alias. The original link always remains usable if the QR service is unavailable. No Challonge calls are consumed by the short-link feature. The alias exposes only the already-public guest display; it is not access control.

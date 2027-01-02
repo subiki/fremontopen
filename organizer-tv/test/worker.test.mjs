@@ -256,3 +256,60 @@ test('identity-only and OAuth organizer dashboards retain same-origin policy',as
    f.db.close();
  }
 });
+
+test('short links are session-bound, idempotent, unchanged by selection and revoked on reset',async()=>{
+ const links=new Map(),ensures=[];
+ const f=fixture({TV_LIVE_ENABLED:'organizer-key',QR_TV:{
+   async read(display){return links.get(display)??null},
+   async ensure(display){ensures.push(display);if(!links.has(display))links.set(display,{url:'https://qr.subikistudios.com/?tv'+String(links.size+1).padStart(6,'0'),enabled:true});return links.get(display)}
+ }});
+ f.control.scope='me';
+ async function signAndConnect(who){
+   const cookie=f.take(await f.finish(await f.begin(),who),'__Host-organizer_tv_session');
+   const page=await (await f.req('/organizer',{cookie})).text();
+   const s={cookie,csrf:page.match(/name="csrf" value="([^"]+)"/)[1]};
+   assert.equal((await f.action(s,'connect-key',{client_id:who,client_secret:'secret-'+who})).status,303);
+   return s;
+ }
+ const a=await signAndConnect('alice'),b=await signAndConnect('bob');
+ const current=async s=>{const page=await(await f.req('/organizer',{cookie:s.cookie})).text();return {page,display:page.match(/\/screen\/([A-Za-z0-9_-]{43})/)[1],short:page.match(/https:\/\/qr\.subikistudios\.com\/\?tv\d{6}/)?.[0]}};
+ const ad=(await current(a)).display,bd=(await current(b)).display;
+ assert.notEqual(ad,bd);
+ const upstream=f.calls.length;
+ assert.equal((await f.action(a,'short-link',{display:bd},{originHeader:'https://elsewhere.invalid'})).status,403);
+ assert.equal((await f.action(a,'short-link',{csrf:'bad'})).status,403);
+ assert.equal((await f.req('/organizer/action',{method:'POST',originHeader:origin,form:{action:'short-link'}})).status,401);
+ assert.equal((await f.action(a,'short-link',{display:bd})).status,303);
+ assert.deepEqual(ensures,[ad]);assert.equal(f.calls.length,upstream);
+ const aLink=(await current(a)).short;assert.match(aLink,/tv000001$/);
+ assert.equal((await current(b)).short,undefined);
+ assert.equal((await f.action(b,'short-link')).status,303);
+ assert.match((await current(b)).short,/tv000002$/);
+ assert.equal((await f.action(a,'short-link')).status,303);
+ assert.equal((await current(a)).short,aLink);
+ const image=await f.req('/organizer/short-qr',{cookie:a.cookie});
+ assert.equal(image.status,200);assert.equal(await image.text(),qrSvg(aLink));
+ assert.equal((await f.req('/organizer/short-qr')).status,401);
+ assert.equal((await f.action(a,'list')).status,303);
+ assert.equal((await f.select(a,101,{tableCount:'4'})).status,303);
+ assert.equal((await current(a)).short,aLink);
+ assert.equal((await f.action(a,'unpublish')).status,303);
+ assert.equal((await current(a)).short,aLink);
+ assert.equal((await f.action(a,'rotate')).status,303);
+ assert.equal((await f.req('/screen/'+ad)).status,404);
+ assert.equal((await current(a)).short,undefined);
+ assert.equal((await f.action(a,'short-link')).status,303);
+ assert.notEqual((await current(a)).short,aLink);
+ assert.match((await current(b)).short,/tv000002$/);
+ f.db.close();
+});
+test('QR service outage or unexpected URL never breaks the direct display link',async()=>{
+ const f=fixture({QR_TV:{async read(){throw Error('offline')},async ensure(){return {url:'https://evil.invalid/',enabled:true}}}});
+ const a=await f.sign();
+ const before=f.calls.length;
+ assert.match(await(await f.req('/organizer',{cookie:a.cookie})).text(),/Short link service temporarily unavailable/);
+ assert.equal((await f.action(a,'short-link')).status,503);
+ assert.equal((await f.req(a.screen)).status,200);
+ assert.equal(f.calls.length,before);
+ f.db.close();
+});

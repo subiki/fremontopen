@@ -14,6 +14,7 @@
     "TV_APP_MONTHLY_CAP": "300",
     "TV_POLL_SECONDS": "120"
   },
+  "services": [{"binding":"QR_TV","service":"qr","entrypoint":"OrganizerTvLinks"}],
   "d1_databases": [{
     "binding": "TV_DB",
     "database_name": "organizer-tv",
