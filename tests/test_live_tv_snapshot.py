@@ -120,8 +120,13 @@ class TVTests(unittest.TestCase):
     def test_event_registry_rejects_archive_and_unregistered(self):
         with self.assertRaises(Stop):
             load_event_catalog("4bs8ball122626","frontend/public/tv/events.json")
-        with self.assertRaises(Stop):
-            load_event_catalog("4bs9ball010227","frontend/public/tv/events.json")
+        import json,tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"events.json"
+            p.write_text(json.dumps({"schema":1,"events":[]}))
+            with self.assertRaises(Stop):
+                load_event_catalog("4bs9ball010227",p)
     def test_event_registry_validates_registered_future_event(self):
         import json,tempfile
         from pathlib import Path
