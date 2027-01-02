@@ -216,3 +216,43 @@ test('station-free capacity gives underway matches priority over suggested order
  assert.equal(snap.tables[0].name,'In progress');assert.equal(snap.tables[0].match.match,'2');
  assert.equal(snap.ready[0].match,'1');assert(!/elo|appearances/i.test(JSON.stringify(snap)));
 });
+
+// Native same-origin form navigations send Origin: null under no-referrer.
+// Preserve the actual origin on organizer pages only; reject all untrusted POSTs.
+test('organizer form referrer policy supports native save and logout without weakening CSRF',async()=>{
+ const f=fixture({TV_LIVE_ENABLED:'organizer-key'});f.control.scope='me';
+ const cookie=f.take(await f.finish(await f.begin()),'__Host-organizer_tv_session');
+ const page=await f.req('/organizer',{cookie});
+ const body=await page.text(), csrf=body.match(/name="csrf" value="([^"]+)"/)[1];
+ assert.equal(page.headers.get('Referrer-Policy'),'same-origin');
+ const a={cookie,csrf}, creds={client_id:'alice',client_secret:'secret-alice'};
+ const before=f.calls.length;
+ for(const originHeader of ['null',undefined,'https://elsewhere.invalid']){
+   assert.equal((await f.action(a,'connect-key',creds,{originHeader})).status,403);
+   assert.equal((await f.action(a,'logout',{},{originHeader})).status,403);
+ }
+ assert.equal((await f.action(a,'connect-key',{...creds,csrf:'invalid'})).status,403);
+ assert.equal(f.calls.length,before);
+ assert.equal(f.db.db.prepare('SELECT credentials FROM organizers').get().credentials,null);
+ assert.equal((await f.action(a,'connect-key',creds)).status,303);
+ const dashboard=await f.req('/organizer',{cookie});
+ assert.equal(dashboard.headers.get('Referrer-Policy'),'same-origin');
+ const display=f.db.db.prepare('SELECT display FROM organizers').get().display;
+ assert.equal((await f.req('/screen/'+display)).headers.get('Referrer-Policy'),'no-referrer');
+ assert.equal((await f.action(a,'logout')).status,303);
+ assert.equal((await f.action(a,'list')).status,401);
+ assert.equal((await f.req('/organizer')).headers.get('Referrer-Policy'),'no-referrer');
+ f.db.close();
+});
+test('identity-only and OAuth organizer dashboards retain same-origin policy',async()=>{
+ for(const mode of ['login','1']){
+   const f=fixture({TV_LIVE_ENABLED:mode});
+   if(mode==='login')f.control.scope='me';
+   const cookie=f.take(await f.finish(await f.begin()),'__Host-organizer_tv_session');
+   const page=await f.req('/organizer',{cookie});
+   assert.equal(page.headers.get('Referrer-Policy'),'same-origin');
+   const a={cookie,csrf:(await page.text()).match(/name="csrf" value="([^"]+)"/)[1]};
+   assert.equal((await f.action(a,'logout')).status,303);
+   f.db.close();
+ }
+});
