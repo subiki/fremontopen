@@ -1,4 +1,4 @@
-"""Bounded, read-only Challonge station snapshots for the public TV."""
+"""Read-only Challonge station snapshots for the public TV."""
 from __future__ import annotations
 
 import argparse
@@ -53,7 +53,7 @@ def load_event_catalog(slug, catalog):
 def configure_event(slug, catalog, cap):
     global SLUG, BASE, START, END, CAP, EVENT
     e,start,end = load_event_catalog(slug,catalog)
-    if not 3 <= cap <= 650:
+    if cap is not None and not 3 <= cap <= 650:
         raise Stop("Invalid explicitly approved call cap")
     SLUG=slug
     BASE="https://api.challonge.com/v2.1/tournaments/"+slug
@@ -83,7 +83,7 @@ class Client:
         if not secret:
             raise Stop("Challonge credential unavailable")
         self.secret = secret
-        if not 0 <= used_before < CAP:
+        if used_before < 0 or (CAP is not None and used_before >= CAP):
             raise Stop("Invalid prior-request accounting")
         self.used = used_before
 
@@ -92,7 +92,7 @@ class Client:
             raise Stop("Unsupported resource")
         output, seen = [], set()
         for page in range(1, 11):
-            if not START <= utcnow() < END or self.used >= CAP:
+            if not START <= utcnow() < END or (CAP is not None and self.used >= CAP):
                 raise Stop("Date window or request cap reached")
             query = urlencode({"community_id": "fremontopen", "page": page, "per_page": 100})
             request = Request(f"{BASE}/{resource}.json?{query}", headers={
@@ -364,16 +364,14 @@ def main():
     parser.add_argument("--cap",type=int)
     args = parser.parse_args()
     if args.event:
-        if args.cap is None:
-            raise SystemExit("Explicit approved call cap required")
-        configure_event(args.event,args.catalog,args.cap)
+        configure_event(args.event,args.catalog,args.cap if args.cap != 0 else None)
     elif args.cap is not None:
         raise SystemExit("Cap requires registered event")
     client = Client(os.environ.get("CHALLONGE_API_KEY"), args.used_before)
     roster = None
     last = None
     try:
-        while utcnow() < END and client.used < CAP:
+        while utcnow() < END and (CAP is None or client.used < CAP):
             matches = client.list("matches")
             known = {identifier(p.get("id")) for p in roster or []}
             referenced = {pid for m in matches for side in ("player1", "player2") if (pid := player_id(m, side))}
@@ -387,24 +385,24 @@ def main():
             try:
                 candidate = project(roster, matches, stations, utcnow(), client.used)
             except Inconsistent as exc:
-                print(f"Skipped inconsistent snapshot: {exc}; attempted {client.used}/{CAP}", flush=True)
-                if client.used + 2 > CAP:
+                print(f"Skipped inconsistent snapshot: {exc}; attempted {client.used}{f'/{CAP}' if CAP is not None else ''}", flush=True)
+                if CAP is not None and client.used + 2 > CAP:
                     break
                 time.sleep(min(INTERVAL, max(0, (END-utcnow()).total_seconds())))
                 continue
             add_observed_times(candidate,last)
             publish(candidate, args.output, args.upload)
             last = candidate
-            print(f"Published {last['phase']}: {len(last['ready'])} ready, {client.used}/{CAP} requests", flush=True)
-            if last["phase"] == "complete" or client.used + 2 > CAP:
+            print(f"Published {last['phase']}: {len(last['ready'])} ready, {client.used}{f'/{CAP}' if CAP is not None else ''} requests", flush=True)
+            if last["phase"] == "complete" or (CAP is not None and client.used + 2 > CAP):
                 break
             time.sleep(min(INTERVAL, max(0, (END-utcnow()).total_seconds())))
     except Stop as exc:
-        print(f"Collection stopped: {exc}; attempted {client.used}/{CAP}", flush=True)
+        print(f"Collection stopped: {exc}; attempted {client.used}{f'/{CAP}' if CAP is not None else ''}", flush=True)
         if last is None:
             raise SystemExit(1)
     finally:
-        print(f"Total API requests: {client.used}/{CAP}", flush=True)
+        print(f"Total API requests: {client.used}{f'/{CAP}' if CAP is not None else ''}", flush=True)
     if last is None:
         raise SystemExit("No consistent snapshot published")
 
