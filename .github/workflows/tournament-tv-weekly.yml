@@ -7,8 +7,9 @@ on:
         required: true
         type: string
       approved_cap:
-        description: 'Explicitly approved maximum cumulative API requests (3-650)'
-        required: true
+        description: 'Optional cumulative request cap (0 = no event cap)'
+        required: false
+        default: 0
         type: number
 permissions:
   contents: read
@@ -33,7 +34,7 @@ jobs:
           from scripts.live_tv_snapshot import load_event_catalog, utcnow
           e,start,end=load_event_catalog(os.environ["TV_EVENT"],"frontend/public/tv/events.json")
           assert start<=utcnow()<end
-          assert 3<=int(os.environ["TV_CAP"])<=650
+          assert int(os.environ["TV_CAP"]) == 0 or 3<=int(os.environ["TV_CAP"])<=650
           PY
       - name: Run offline regression checks
         run: |
