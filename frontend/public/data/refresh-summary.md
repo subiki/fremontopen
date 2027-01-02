@@ -1,8 +1,8 @@
 # Static Refresh Summary
 
-- Generated: `2026-12-29T23:53:10.433707+00:00`
+- Generated: `2027-01-02T00:53:33.016426+00:00`
 - Total JSON files: `3556`
-- Total JSON bytes: `38778454`
+- Total JSON bytes: `38777814`
 - cache.json bytes: `17056`
 
 ## Heaviest Stats Sections
@@ -43,22 +43,19 @@
 - `data/tournament-duration-groups.json`: `3601` bytes
 - `data/single-tournament-overperformers.json`: `3261` bytes
 - `data/data-size-report.json`: `2424` bytes
-- `data/refresh-change-report.json`: `1225` bytes
+- `data/refresh-change-report.json`: `585` bytes
 - `data/version.json`: `82` bytes
 
 ## Since Previous Refresh
 
-- Previous generated: `2026-12-27T02:31:33.030346+00:00`
-- JSON file delta: `+1`
-- Total JSON bytes delta: `+1504`
+- Previous generated: `2026-12-29T23:53:10.433707+00:00`
+- JSON file delta: `+0`
+- Total JSON bytes delta: `-640`
 - cache.json bytes delta: `+0`
 
 ### Top-Level File Deltas
 
-- `data/tournaments-index.json`: `+575` bytes (`295271` -> `295846`)
-- `data/refresh-change-report.json`: `-416` bytes (`1641` -> `1225`)
-- `data/tournaments-search-index.json`: `+91` bytes (`29188` -> `29279`)
-- `data/streak-leaders.json`: `+2` bytes (`28152` -> `28154`)
+- `data/refresh-change-report.json`: `-640` bytes (`1225` -> `585`)
 
 ### Stats Section Deltas
 
