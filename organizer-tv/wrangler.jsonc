@@ -1,0 +1,25 @@
+{
+  "name": "fremontopen-organizer-tv-stage",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-27",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  // OAuth identifies the organizer. Manual reads use their verified personal key.
+  "vars": {
+    "TV_ORIGIN": "https://organize.subikistudios.com",
+    "TV_LIVE_ENABLED": "organizer-key",
+    "TV_AUTO_POLL_ENABLED": "0",
+    "TV_TENANT_MONTHLY_CAP": "60",
+    "TV_APP_MONTHLY_CAP": "300",
+    "TV_POLL_SECONDS": "120"
+  },
+  "services": [{"binding":"QR_TV","service":"qr","entrypoint":"OrganizerTvLinks"}],
+  "d1_databases": [{
+    "binding": "TV_DB",
+    "database_name": "organizer-tv",
+    "database_id": "79a5f600-b423-4bcc-abd0-8b2f2145d0ce"
+  }],
+  "triggers": { "crons": [] }
+}
+
